@@ -1,0 +1,164 @@
+name: Infra Terraform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_VERSION: v0.76.1
+
+jobs:
+  changes:
+    name: Detect Infra Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE="${{ github.event.pull_request.base.sha }}"
+          FILES=$(git diff --name-only "$BASE"...HEAD)
+          if echo "$FILES" | grep -qE '^(infra/terraform/|\.github/workflows/infra-terraform\.yml$)'; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "infra=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    needs: [changes]
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.17.3'
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Init (no backend)
+        run: terraform init -backend=false
+
+      - name: Validate
+        run: terraform validate
+
+  iac-security:
+    name: Trivy IaC Security Scan
+    needs: [changes]
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trivy Terraform SARIF
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: CRITICAL,HIGH
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-terraform.sarif
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-terraform
+          path: trivy-terraform.sarif
+          if-no-files-found: error
+
+      - name: Trivy Terraform gate (CRITICAL, HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          skip-setup-trivy: true
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+  upload-sarif:
+    name: Upload Terraform SARIF
+    needs: [iac-security]
+    if: always() && needs.iac-security.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sarif-terraform
+          path: sarif
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: hashFiles('sarif/trivy-terraform.sarif') != ''
+        with:
+          sarif_file: sarif/trivy-terraform.sarif
+          category: trivy-terraform
+
+  infra-gate:
+    name: Infra Terraform Gate
+    needs: [changes, terraform-validate, iac-security]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required job results
+        shell: bash
+        env:
+          R_CHANGES: ${{ needs.changes.result }}
+          R_TF: ${{ needs.terraform-validate.result }}
+          R_SEC: ${{ needs.iac-security.result }}
+        run: |
+          set -euo pipefail
+          if [ "$R_CHANGES" != "success" ]; then
+            echo "::error::changes job failed or was cancelled ($R_CHANGES)"
+            exit 1
+          fi
+
+          for pair in "terraform-validate:$R_TF" "iac-security:$R_SEC"; do
+            name="${pair%%:*}"
+            res="${pair#*:}"
+            echo "$name => $res"
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "::error::Job $name ended with status '$res'"
+              exit 1
+            fi
+          done

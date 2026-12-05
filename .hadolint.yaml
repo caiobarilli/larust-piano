@@ -1,0 +1,6 @@
+ignored:
+  - DL3008
+
+# DL3008: as imagens base Debian removem versões antigas de pacotes dos espelhos apt,
+# então fixar versão exata no apt-get quebraria builds reproduzíveis sem ganho real.
+# As CVEs de pacotes do SO são auditadas e bloqueadas pelo Trivy no workflow containers.yml.

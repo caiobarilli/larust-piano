@@ -1,0 +1,102 @@
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /laravel
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      cargo-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+      cargo:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /laravel
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+      npm:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /laravel
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(docker)"
+    groups:
+      docker-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+      docker:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci(actions)"
+    groups:
+      github-actions-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: terraform
+    directory: /infra/terraform
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(terraform)"
+    groups:
+      terraform-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+      terraform:
+        patterns:
+          - "*"

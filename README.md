@@ -151,6 +151,7 @@ terraform validate
 
 - **Decisões arquiteturais pendentes:** itens `D1–D14` em [`docs/planning/grill-002/09-maintainer-approval.md`](docs/planning/grill-002/09-maintainer-approval.md) aguardam aprovação do Maintainer (UI, motor de síntese, backend MIDI, persistência, provedor de nuvem).
 - **Funcionalidades musicais:** ainda não implementadas (fora de escopo da fundação).
-- **Dependência transitiva do starter kit frontend:** `vgpu@^0.6.0` (usado apenas na página de boas-vindas do starter kit) puxa `@modelcontextprotocol/server` com avisos reportados em `npm audit`; recomenda-se remover `vgpu` quando a página inicial do la Rust Piano substituir o Welcome padrão.
+- **Dependência transitiva `vgpu`:** removida na EXEC 008 Fase 1 (`npm audit` = 0 vulnerabilidades).
+- **CI/CD e Releases GHCR:** workflows configurados em `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) e `.github/dependabot.yml`; ver [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Tags `v*.*.*` são criadas exclusivamente pelo Maintainer.
 - **Integração Docker Desktop ↔ WSL Debian:** habilitar a distro `Debian` nas configurações de WSL Integration do Docker Desktop para uso direto de `docker` sem `.exe`.
 - **Toolchain C nativa no WSL Debian:** instalar `build-essential` (`gcc` + `libc6-dev`) quando conveniente, substituindo o wrapper user-space `zig cc`.
