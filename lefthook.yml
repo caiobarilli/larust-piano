@@ -1,0 +1,59 @@
+# Local Git hooks for La Rust Piano (complementing CI, never replacing it).
+# Check-only mode in pre-commit preserves partial staging (git add -p).
+# Pinned minimum Lefthook version: 2.3.1 (MIT) | Gitleaks: 8.30.1 (MIT).
+
+min_version: 2.3.1
+no_tty: true
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets-gitleaks
+      run: PATH="$HOME/.local/bin:$PATH" gitleaks protect --staged --redact --no-banner
+
+    - name: rust-fmt-staged
+      glob: "{engine,laravel}/**.rs"
+      run: PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" ./scripts/check-staged-fmt.sh rust {staged_files}
+
+    - name: terraform-fmt-staged
+      glob: "infra/terraform/**.tf"
+      run: PATH="$HOME/.local/bin:$PATH" ./scripts/check-staged-fmt.sh terraform {staged_files}
+
+    - name: frontend-check
+      glob: "laravel/resources/**.{ts,tsx,js,jsx,css}"
+      run: npm --prefix laravel run check
+
+    - name: ai-governance
+      glob: "{.ai/**,.agents/**,scripts/check-ai-governance.sh}"
+      run: ./scripts/check-ai-governance.sh --staged
+
+    - name: docs-i18n
+      glob: "{docs/**,README.md,infra/terraform/README.md,scripts/check-docs-i18n.py}"
+      run: python3 scripts/check-docs-i18n.py
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: engine-clippy-test
+      glob: "engine/**"
+      run: PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" sh -c 'cd engine && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked'
+
+    - name: laravel-clippy
+      glob: "laravel/{Cargo.toml,Cargo.lock,src/**,tests/**}"
+      run: PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH" sh -c 'cd laravel && cargo clippy --all-targets --locked -- -D warnings'
+
+    - name: laravel-typecheck
+      glob: "laravel/{package.json,package-lock.json,tsconfig.json,resources/**}"
+      run: npm --prefix laravel run types:check
+
+    - name: terraform-fmt
+      glob: "infra/terraform/**.tf"
+      run: PATH="$HOME/.local/bin:$PATH" terraform -chdir=infra/terraform fmt -check -recursive
+
+    - name: ai-governance-push
+      glob: "{.ai/**,.agents/**,scripts/check-ai-governance.sh}"
+      run: ./scripts/check-ai-governance.sh
+
+    - name: docs-i18n-push
+      glob: "{docs/**,README.md,infra/terraform/README.md,scripts/check-docs-i18n.py}"
+      run: python3 scripts/check-docs-i18n.py

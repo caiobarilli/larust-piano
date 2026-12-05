@@ -14,8 +14,9 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 6 | PLAN 002 — Roadmap Incremental M0–M5 (R01–R13) | feito | Aprovado pelo Maintainer (Opção A: D1, fronteira D2 e abertura de escopo para R01; `ADR 0003`). |
 | 7 | EXEC 009 — M0/R01 Fundação do Motor Musical (`engine/`) | feito | PR #8 (`f34c741`). Workspace `engine/` (`rp-core`, `rp-midi` loopback), `app-ci.yml`, Dependabot, `ADR 0003`. |
 | 8 | Adendo Licença MIT e Identidade do Projeto | feito | PR #12 (`9b5aa5c`). `LICENSE` MIT na raiz, `license = "MIT"` em `engine/`, `cargo-deny` rigoroso, `README.md` e `ADR 0003`. |
-| 9 | EXEC 010 — Internacionalização da documentação (`fr`/`pt-BR`/`en-US`) | em curso | `README.md` em `fr-FR` canônico, paridade 1:1 em `docs/{fr,pt-BR,en-US}/`, `scripts/check-docs-i18n.py`. |
-| 10 | Aprovação D3–D14 + tecnologia gráfica (D2) | pendente | `docs/fr/planning/grill-002/09-maintainer-approval.md` (D4–D6, D10, D13, D14 bloqueiam R02). |
+| 9 | EXEC 010 — Internacionalização da documentação (`fr`/`pt-BR`/`en-US`) | feito | PR #13 (`4ec65ad`). `README.md` em `fr-FR` canônico, 90 docs com paridade 1:1, `scripts/check-docs-i18n.py`. |
+| 10 | EXEC 011 — Proteção local (Lefthook + Gitleaks) | em curso | `lefthook.yml` (`2.3.1`), `gitleaks` (`8.30.1`), `scripts/check-{ai-governance,staged-fmt}.sh`, `ADR 0004`, guia trilíngue. |
+| 11 | Aprovação D3–D14 + tecnologia gráfica (D2) | pendente | `docs/fr/planning/grill-002/09-maintainer-approval.md` (D4–D6, D10, D13, D14 bloqueiam R02). |
 
 ## Melhorias em aberto
 

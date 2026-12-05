@@ -14,15 +14,16 @@
 
 O francês (`fr-FR`) é o idioma canônico do projeto, com paridade completa em português brasileiro e inglês americano:
 
-- **Français (canônico):** [`README.md` (raiz)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [Terraform](../fr/infra/terraform.md)
-- **Português (BR):** **este documento** · [Pesquisa Synthesia](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [Terraform](infra/terraform.md)
-- **English (US):** [`docs/en-US/README.md`](../en-US/README.md) · [Synthesia Research](../en-US/research/synthesia/00-index.md) · [Grill 001](../en-US/planning/grill-001/00-summary.md) · [Grill 002](../en-US/planning/grill-002/00-summary.md) · [Terraform](../en-US/infra/terraform.md)
+- **Français (canônico):** [`README.md` (raiz)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Git Hooks](../fr/guides/git-hooks.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [Terraform](../fr/infra/terraform.md)
+- **Português (BR):** **este documento** · [Git Hooks](guides/git-hooks.md) · [Pesquisa Synthesia](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [Terraform](infra/terraform.md)
+- **English (US):** [`docs/en-US/README.md`](../en-US/README.md) · [Git Hooks](../en-US/guides/git-hooks.md) · [Synthesia Research](../en-US/research/synthesia/00-index.md) · [Grill 001](../en-US/planning/grill-001/00-summary.md) · [Grill 002](../en-US/planning/grill-002/00-summary.md) · [Terraform](../en-US/infra/terraform.md)
 
 ---
 
 ## Objetivos técnicos
 
-- Manter uma fundação limpa, reproduzível e auditável em **WSL Debian**.
+- Manter uma fundação limpa, reproduzível e auditável, independente do sistema operacional (macOS, Windows ou Linux).
+- O Maintainer privilegia Debian como ambiente pessoal de desenvolvimento.
 - Executar a plataforma web/API com **Laravel for Rust** (sem PHP no runtime da aplicação).
 - Construir o motor musical em tempo real de forma incremental em **Rust nativo** (`engine/`: `rp-core`, `rp-midi`), 100% testável em modo headless.
 - Isolar empacotamento e execução local via **Docker** multi-stage com container não-root e superfície mínima.
@@ -63,7 +64,9 @@ larust-piano/
 └── .github/                    # Workflows CI/CD DevSecOps independentes e Dependabot
 ```
 
-## Requisitos de desenvolvimento (WSL Debian)
+## Requisitos de desenvolvimento
+
+> **Verdade FIRST — escopo validado:** o objetivo do projeto é ser independente do sistema operacional (macOS, Windows ou Linux). Até o momento, o ambiente completo foi efetivamente validado em **Linux (Debian 13 via WSL2 e Ubuntu no GitHub Actions)**; a execução nativa em macOS ou Windows (fora do WSL) ainda não foi validada empiricamente.
 
 - **Rust** `>= 1.99` (`rustup`, `rustc`, `cargo`, `rustfmt`, `clippy`)
 - **Compilador/linker C** no Linux (`build-essential` via `apt` ou toolchain compatível em user-space como `zig cc`)
