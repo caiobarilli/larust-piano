@@ -23,3 +23,7 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
 5. **Dependência decorativa `vgpu` no starter kit Laravel Rust**
    - Causa: `vgpu@^0.6.0` trazia `@modelcontextprotocol/server` vulnerável (2 HIGH) apenas para animação WebGPU do Welcome.
    - Mitigação: removida na EXEC 008 Fase 1 (`npm audit` = 0 vulnerabilidades).
+
+6. **`cargo-deny` em virtual workspace interno (`engine/`) com `wildcards = "deny"`**
+   - Causa: membros internos com `publish = false` sem `license` disparam `error[unlicensed]` quando `[licenses.private] ignore = true` não está configurado; dependências internas `path = "..."` sem `version` explícita disparam `error[wildcard]`.
+   - Mitigação: configurar `[licenses.private] ignore = true` no `deny.toml` do workspace (sem relaxar licenças externas) e declarar `version` explícita nas dependências internas por path.

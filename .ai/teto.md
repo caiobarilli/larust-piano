@@ -2,7 +2,7 @@
 
 Teto: 60 linhas
 
-Fundação de engenharia do **la Rust Piano** (plataforma web em Laravel for Rust + Docker + Terraform + DevSecOps).
+Fundação de engenharia e início do motor musical (**M0/R01**) do **la Rust Piano** (Laravel for Rust + motor Rust `engine/` + Docker + Terraform + DevSecOps).
 
 ## Dentro (aprovado)
 
@@ -11,12 +11,13 @@ Fundação de engenharia do **la Rust Piano** (plataforma web em Laravel for Rus
 - Empacotamento Docker multi-stage (`laravel/Dockerfile`), container não-root (`uid=10001`), `read_only`, `cap_drop: ALL`, `compose.yaml` com serviço único `app`.
 - Bootstrap Terraform validado em `infra/terraform/` (somente leitura: `fmt`, `init -backend=false`, `validate`).
 - Governança de agentes em `.ai/` + skills próprias expostas via `.agents/skills/`.
-- Pipelines independentes (App CI, Containers/Trivy/SBOM, Infra Terraform, Release GHCR por tag manual) e Dependabot.
+- Pipelines independentes (App CI incluindo `engine/`, Containers/Trivy/SBOM, Infra Terraform, Release GHCR por tag manual) e Dependabot.
+- **M0/R01 (`ADR 0003`):** workspace Rust `engine/` com `rp-core` (`MidiEvent`, estado de notas/acordes/pedais, `trait Clock`, `MonotonicClock`, `FakeClock`) e `rp-midi` (`trait MidiBackend`, backend `loopback` determinístico), sem acesso à controladora física, áudio ou UI gráfica.
 
 ## Fora até aprovação explícita do Maintainer
 
-- Qualquer funcionalidade musical (MIDI, áudio, síntese, renderização, falling notes, avaliação).
-- Decisões arquiteturais D1–D14 (`docs/planning/grill-002/09-maintainer-approval.md`).
+- **R02+ (M0 calibração física, M1–M5):** controladora MIDI física, áudio/síntese, tecnologia gráfica/UI, falling notes, avaliação e persistência web.
+- Decisões arquiteturais ainda pendentes: **D3–D14** e tecnologia gráfica de D2 (`docs/planning/grill-002/09-maintainer-approval.md`).
 - Banco de dados permanente, Redis, filas ou serviços extras no `compose.yaml`.
 - Provedor de nuvem, backend remoto Terraform ou execução de `terraform apply`.
 - Criação de tags/releases ou publicação efetiva de imagens no GHCR.

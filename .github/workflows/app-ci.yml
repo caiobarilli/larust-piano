@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      engine: ${{ steps.filter.outputs.engine }}
       frontend: ${{ steps.filter.outputs.frontend }}
       ai: ${{ steps.filter.outputs.ai }}
     steps:
@@ -35,6 +36,7 @@ jobs:
           set -euo pipefail
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "engine=true" >> "$GITHUB_OUTPUT"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "ai=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -49,6 +51,12 @@ jobs:
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$FILES" | grep -qE '^(engine/(Cargo\.(toml|lock)|deny\.toml|rustfmt\.toml|\.cargo/|crates/)|\.github/workflows/app-ci\.yml$)'; then
+            echo "engine=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "engine=false" >> "$GITHUB_OUTPUT"
           fi
 
           if echo "$FILES" | grep -qE '^(laravel/(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|resources/|public/)|\.github/workflows/app-ci\.yml$)'; then
@@ -169,6 +177,71 @@ jobs:
           command: check
           command-arguments: advisories licenses bans sources
 
+  engine-quality:
+    name: Engine Quality, Build & Tests
+    needs: [changes]
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: engine
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine -> target
+          cache-on-failure: true
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --workspace --locked
+
+  engine-security:
+    name: Engine Dependency Audit & Deny
+    needs: [changes]
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cargo Audit (RustSec)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: engine
+
+      - name: Cargo Deny (advisories, licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          rust-version: stable
+          manifest-path: engine/Cargo.toml
+          command: check
+          command-arguments: advisories licenses bans sources
+
   frontend:
     name: Frontend Quality, Build & Audit
     needs: [changes]
@@ -241,6 +314,8 @@ jobs:
       - rust-quality
       - rust-tests
       - rust-security
+      - engine-quality
+      - engine-security
       - frontend
       - ai-governance
     if: always()
@@ -254,6 +329,8 @@ jobs:
           R_RUST_QUALITY: ${{ needs.rust-quality.result }}
           R_RUST_TESTS: ${{ needs.rust-tests.result }}
           R_RUST_SECURITY: ${{ needs.rust-security.result }}
+          R_ENGINE_QUALITY: ${{ needs.engine-quality.result }}
+          R_ENGINE_SECURITY: ${{ needs.engine-security.result }}
           R_FRONTEND: ${{ needs.frontend.result }}
           R_AI_GOV: ${{ needs.ai-governance.result }}
         run: |
@@ -267,6 +344,8 @@ jobs:
             "rust-quality:$R_RUST_QUALITY" \
             "rust-tests:$R_RUST_TESTS" \
             "rust-security:$R_RUST_SECURITY" \
+            "engine-quality:$R_ENGINE_QUALITY" \
+            "engine-security:$R_ENGINE_SECURITY" \
             "frontend:$R_FRONTEND" \
             "ai-governance:$R_AI_GOV"; do
             name="${pair%%:*}"
