@@ -1,6 +1,6 @@
-# la Rust Piano
+# La Rust Piano
 
-Fundação técnica do **la Rust Piano** — um aplicativo de aprendizado de piano em tempo real inspirado tecnicamente no Synthesia (implementação própria e independente), combinando **Laravel for Rust** para a plataforma web/API, **Docker** para empacotamento reproduzível e **Terraform** para Infraestrutura como Código desacoplada.
+**La Rust Piano** é um assistente musical open source para aprender piano, combinando engenharia de software, performance, educação musical e um toque francês de arte. Construído como implementação própria e independente inspirada tecnicamente no Synthesia, combina **Laravel for Rust** para a plataforma web/API, um motor musical nativo em **Rust** (`engine/`), **Docker** para empacotamento reproduzível e **Terraform** para Infraestrutura como Código desacoplada.
 
 > **Nota sobre decisões arquiteturais:** os documentos em [`docs/research/synthesia/`](docs/research/synthesia/) e [`docs/planning/`](docs/planning/) consolidam pesquisas técnicas (RECONs) e propostas de arquitetura (Grill Sessions 001 e 002) que **ainda aguardam aprovação formal do Maintainer**. Nenhum banco de dados, cache, fila ou provedor de nuvem foi adotado como decisão arquitetural definitiva nesta etapa.
 
@@ -155,3 +155,7 @@ terraform validate
 - **CI/CD e Releases GHCR:** workflows configurados em `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) e `.github/dependabot.yml`; ver [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Tags `v*.*.*` são criadas exclusivamente pelo Maintainer.
 - **Integração Docker Desktop ↔ WSL Debian:** habilitar a distro `Debian` nas configurações de WSL Integration do Docker Desktop para uso direto de `docker` sem `.exe`.
 - **Toolchain C nativa no WSL Debian:** instalar `build-essential` (`gcc` + `libc6-dev`) quando conveniente, substituindo o wrapper user-space `zig cc`.
+
+## Licença
+
+**La Rust Piano** é software livre distribuído sob a licença **MIT** — consulte [`LICENSE`](LICENSE). As licenças originais das dependências e componentes upstream (como `laravel/LICENSE.md`) são preservadas integralmente.
