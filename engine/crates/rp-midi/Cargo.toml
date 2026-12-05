@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-rp-core = { path = "../rp-core" }
+rp-core = { path = "../rp-core", version = "0.1.0" }
 
 [lints]
 workspace = true
