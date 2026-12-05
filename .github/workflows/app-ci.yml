@@ -1,0 +1,277 @@
+name: App CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      ai: ${{ steps.filter.outputs.ai }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "ai=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE="${{ github.event.pull_request.base.sha }}"
+          FILES=$(git diff --name-only "$BASE"...HEAD)
+          echo "Changed files:"
+          echo "$FILES"
+
+          if echo "$FILES" | grep -qE '^(laravel/(Cargo\.(toml|lock)|build\.rs|deny\.toml|rustfmt\.toml|\.cargo/|src/|tests/|database/)|\.github/workflows/app-ci\.yml$)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$FILES" | grep -qE '^(laravel/(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|resources/|public/)|\.github/workflows/app-ci\.yml$)'; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$FILES" | grep -qE '^(\.ai/|\.agents/|\.github/workflows/app-ci\.yml$)'; then
+            echo "ai=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ai=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust-quality:
+    name: Rust Quality & Build
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: laravel
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel -> target
+          cache-on-failure: true
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build
+        run: cargo build --locked
+
+  rust-tests:
+    name: Rust Tests
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: laravel
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: laravel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+      DATABASE_URL: postgres://postgres:testpassword@127.0.0.1:5432/laravel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel -> target
+          cache-on-failure: true
+
+      - name: Integration & unit tests
+        run: cargo test --locked
+
+  rust-security:
+    name: Rust Dependency Audit & Deny
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cargo Audit (RustSec)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          lockfile-path: laravel/Cargo.lock
+
+      - name: Cargo Deny (advisories, licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: laravel/Cargo.toml
+          command: check advisories licenses bans sources
+
+  frontend:
+    name: Frontend Quality, Build & Audit
+    needs: [changes]
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: laravel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: laravel/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run types:check
+
+      - name: Lint & format check
+        run: npm run check
+
+      - name: Build assets
+        run: npm run build
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+  ai-governance:
+    name: AI Governance Checks
+    needs: [changes]
+    if: needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify .ai/ line caps and .agents/skills symlinks
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in .ai/*.md; do
+            cap=$(sed -n 's/^Teto: \([0-9]\+\) linhas$/\1/p' "$f")
+            lines=$(wc -l < "$f")
+            echo "$f: $lines / ${cap:-none} lines"
+            if [ -n "$cap" ] && [ "$lines" -gt "$cap" ]; then
+              echo "::error file=$f::Line count ($lines) exceeds declared cap ($cap)"
+              exit 1
+            fi
+          done
+
+          for link in .agents/skills/*; do
+            test -L "$link" || { echo "::error::$link must be a symlink to .ai/skills/"; exit 1; }
+            test -f "$link/SKILL.md" || { echo "::error::$link/SKILL.md is broken or missing"; exit 1; }
+          done
+
+  app-ci-gate:
+    name: App CI Gate
+    needs:
+      - changes
+      - rust-quality
+      - rust-tests
+      - rust-security
+      - frontend
+      - ai-governance
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required job results
+        shell: bash
+        env:
+          R_CHANGES: ${{ needs.changes.result }}
+          R_RUST_QUALITY: ${{ needs.rust-quality.result }}
+          R_RUST_TESTS: ${{ needs.rust-tests.result }}
+          R_RUST_SECURITY: ${{ needs.rust-security.result }}
+          R_FRONTEND: ${{ needs.frontend.result }}
+          R_AI_GOV: ${{ needs.ai-governance.result }}
+        run: |
+          set -euo pipefail
+          if [ "$R_CHANGES" != "success" ]; then
+            echo "::error::changes job failed or was cancelled ($R_CHANGES)"
+            exit 1
+          fi
+
+          for pair in \
+            "rust-quality:$R_RUST_QUALITY" \
+            "rust-tests:$R_RUST_TESTS" \
+            "rust-security:$R_RUST_SECURITY" \
+            "frontend:$R_FRONTEND" \
+            "ai-governance:$R_AI_GOV"; do
+            name="${pair%%:*}"
+            res="${pair#*:}"
+            echo "$name => $res"
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "::error::Job $name ended with status '$res'"
+              exit 1
+            fi
+          done

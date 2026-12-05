@@ -12,7 +12,7 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 4 | EXEC 008 — Fase 1 (Segurança `vgpu`) | feito | Remoção de `vgpu`/`@vgpu/wgsl`, landing page mínima, `npm audit` = 0 vulnerabilidades, Docker validado. |
 | 5 | EXEC 008 — Fase 2 (Governança `.ai/`) | feito | `.ai/` + ADRs + skills próprias com symlinks em `.agents/skills/` (AGY + OpenCode). |
 | 6 | EXEC 008 — Fase 3 (Seleção de Skills Externas) | em curso | Auditoria concluída; aguarda aprovação individual do Maintainer antes da instalação. |
-| 7 | EXEC 008 — Fases 4 e 5 (CI/CD, DevSecOps e Release GHCR) | em curso | Workflows com gates agregadores, Hadolint, Cargo Audit/Deny, Trivy, SARIF, SBOM, Dependabot e estratégia GHCR. |
+| 7 | EXEC 008 — Fases 4 e 5 (CI/CD, DevSecOps e Release GHCR) | feito (aguarda CI no PR) | Workflows com gates agregadores, Hadolint, Cargo Audit/Deny, Trivy, SARIF, SBOM, Dependabot e estratégia GHCR (`ADR 0002`). |
 | 8 | Aprovação D1–D14 (Arquitetura Musical e Infra) | pendente | `docs/planning/grill-002/09-maintainer-approval.md`. |
 
 ## Melhorias em aberto
