@@ -217,6 +217,60 @@ jobs:
       - name: Build
         run: cargo build --workspace --locked
 
+  engine-physical-midi:
+    name: Engine Physical MIDI (${{ matrix.os }})
+    needs: [changes]
+    if: needs.changes.outputs.engine == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: engine
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine -> target
+          key: physical-midi-${{ runner.os }}
+          cache-on-failure: true
+
+      - name: Clippy (physical-midi)
+        run: cargo clippy --workspace --all-targets --features physical-midi --locked -- -D warnings
+
+      - name: Tests (physical-midi)
+        run: cargo test --workspace --features physical-midi --locked
+
+      - name: Build rp-midi-probe (release)
+        run: cargo build --release --bin rp-midi-probe --features physical-midi --locked
+
+      - name: Upload Windows rp-midi-probe.exe for bare-metal bench
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rp-midi-probe-windows-x86_64
+          path: engine/target/release/rp-midi-probe.exe
+          retention-days: 14
+
   engine-security:
     name: Engine Dependency Audit & Deny
     needs: [changes]
@@ -304,6 +358,7 @@ jobs:
       - rust-tests
       - rust-security
       - engine-quality
+      - engine-physical-midi
       - engine-security
       - frontend
       - ai-governance
@@ -319,6 +374,7 @@ jobs:
           R_RUST_TESTS: ${{ needs.rust-tests.result }}
           R_RUST_SECURITY: ${{ needs.rust-security.result }}
           R_ENGINE_QUALITY: ${{ needs.engine-quality.result }}
+          R_ENGINE_PHYSICAL_MIDI: ${{ needs.engine-physical-midi.result }}
           R_ENGINE_SECURITY: ${{ needs.engine-security.result }}
           R_FRONTEND: ${{ needs.frontend.result }}
           R_AI_GOV: ${{ needs.ai-governance.result }}
@@ -334,6 +390,7 @@ jobs:
             "rust-tests:$R_RUST_TESTS" \
             "rust-security:$R_RUST_SECURITY" \
             "engine-quality:$R_ENGINE_QUALITY" \
+            "engine-physical-midi:$R_ENGINE_PHYSICAL_MIDI" \
             "engine-security:$R_ENGINE_SECURITY" \
             "frontend:$R_FRONTEND" \
             "ai-governance:$R_AI_GOV"; do

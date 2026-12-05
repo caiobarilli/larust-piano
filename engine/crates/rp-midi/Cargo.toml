@@ -6,8 +6,18 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+physical-midi = ["dep:midir"]
+
 [dependencies]
 rp-core = { path = "../rp-core", version = "0.1.0" }
+midir = { version = "0.11.2", optional = true }
+
+[[bin]]
+name = "rp-midi-probe"
+path = "src/bin/rp-midi-probe.rs"
+required-features = ["physical-midi"]
 
 [lints]
 workspace = true
