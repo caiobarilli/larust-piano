@@ -30,6 +30,7 @@ FROM debian:trixie-slim AS runtime
 WORKDIR /app
 
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 laravel \
@@ -42,7 +43,7 @@ COPY resources/views /app/resources/views
 RUN mkdir -p /app/storage/app /app/storage/logs \
     && chown -R laravel:laravel /app
 
-USER laravel
+USER 10001
 
 ENV APP_ENV=local \
     APP_DEBUG=false \
@@ -58,6 +59,6 @@ ENV APP_ENV=local \
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8000/up >/dev/null || exit 1
+    CMD ["curl", "-fsS", "http://127.0.0.1:8000/up"]
 
 CMD ["/app/laravel", "serve", "--host", "0.0.0.0", "--port", "8000"]

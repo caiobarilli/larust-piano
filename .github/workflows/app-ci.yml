@@ -159,7 +159,7 @@ jobs:
         uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          lockfile-path: laravel/Cargo.lock
+          working-directory: laravel
 
       - name: Cargo Deny (advisories, licenses, bans, sources)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
