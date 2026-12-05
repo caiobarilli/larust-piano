@@ -15,8 +15,9 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 7 | EXEC 009 — M0/R01 Fundação do Motor Musical (`engine/`) | feito | PR #8 (`f34c741`). Workspace `engine/` (`rp-core`, `rp-midi` loopback), `app-ci.yml`, Dependabot, `ADR 0003`. |
 | 8 | Adendo Licença MIT e Identidade do Projeto | feito | PR #12 (`9b5aa5c`). `LICENSE` MIT na raiz, `license = "MIT"` em `engine/`, `cargo-deny` rigoroso, `README.md` e `ADR 0003`. |
 | 9 | EXEC 010 — Internacionalização da documentação (`fr`/`pt-BR`/`en-US`) | feito | PR #13 (`4ec65ad`). `README.md` em `fr-FR` canônico, 90 docs com paridade 1:1, `scripts/check-docs-i18n.py`. |
-| 10 | EXEC 011 — Proteção local (Lefthook + Gitleaks) | em curso | `lefthook.yml` (`2.3.1`), `gitleaks` (`8.30.1`), `scripts/check-{ai-governance,staged-fmt}.sh`, `ADR 0004`, guia trilíngue. |
-| 11 | Aprovação D3–D14 + tecnologia gráfica (D2) | pendente | `docs/fr/planning/grill-002/09-maintainer-approval.md` (D4–D6, D10, D13, D14 bloqueiam R02). |
+| 10 | EXEC 011 — Proteção local (Lefthook + Gitleaks) | feito | PR #14 (`1c8c7b9`). `lefthook.yml` (`2.3.1`), `gitleaks` (`8.30.1`), `ADR 0004`, guia trilíngue, retificação SO. |
+| 11 | EXEC 012 — M0/R02 Entrada MIDI Física e Calibração | em curso | `MidirBackend` (`physical-midi`), `rp-midi-probe`, CI Linux/Win/macOS, `ADR 0005`; aguarda bancada física MPK. |
+| 12 | Aprovação D3, D7–D9, D11–D12 + UI gráfica (D2) | pendente | `docs/fr/planning/grill-002/09-maintainer-approval.md` (D7/D8 bloqueiam R03; D2 UI bloqueia R04). |
 
 ## Melhorias em aberto
 

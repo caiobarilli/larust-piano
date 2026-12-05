@@ -14,9 +14,9 @@
 
 Le français (`fr-FR`) est la langue canonique du projet, avec parité complète en portugais brésilien et en anglais américain :
 
-- **Français (canonique) :** [`docs/fr/README.md`](docs/fr/README.md) · [Git Hooks](docs/fr/guides/git-hooks.md) · [Recherche Synthesia](docs/fr/research/synthesia/00-index.md) · [Grill 001](docs/fr/planning/grill-001/00-summary.md) · [Grill 002](docs/fr/planning/grill-002/00-summary.md) · [Terraform](docs/fr/infra/terraform.md)
-- **Português (BR) :** [`docs/pt-BR/README.md`](docs/pt-BR/README.md) · [Git Hooks](docs/pt-BR/guides/git-hooks.md) · [Pesquisa Synthesia](docs/pt-BR/research/synthesia/00-index.md) · [Grill 001](docs/pt-BR/planning/grill-001/00-summary.md) · [Grill 002](docs/pt-BR/planning/grill-002/00-summary.md) · [Terraform](docs/pt-BR/infra/terraform.md)
-- **English (US) :** [`docs/en-US/README.md`](docs/en-US/README.md) · [Git Hooks](docs/en-US/guides/git-hooks.md) · [Synthesia Research](docs/en-US/research/synthesia/00-index.md) · [Grill 001](docs/en-US/planning/grill-001/00-summary.md) · [Grill 002](docs/en-US/planning/grill-002/00-summary.md) · [Terraform](docs/en-US/infra/terraform.md)
+- **Français (canonique) :** [`docs/fr/README.md`](docs/fr/README.md) · [Git Hooks](docs/fr/guides/git-hooks.md) · [Calibration M0](docs/fr/benchmarks/m0-calibration.md) · [Recherche Synthesia](docs/fr/research/synthesia/00-index.md) · [Grill 001](docs/fr/planning/grill-001/00-summary.md) · [Grill 002](docs/fr/planning/grill-002/00-summary.md) · [Terraform](docs/fr/infra/terraform.md)
+- **Português (BR) :** [`docs/pt-BR/README.md`](docs/pt-BR/README.md) · [Git Hooks](docs/pt-BR/guides/git-hooks.md) · [Calibração M0](docs/pt-BR/benchmarks/m0-calibration.md) · [Pesquisa Synthesia](docs/pt-BR/research/synthesia/00-index.md) · [Grill 001](docs/pt-BR/planning/grill-001/00-summary.md) · [Grill 002](docs/pt-BR/planning/grill-002/00-summary.md) · [Terraform](docs/pt-BR/infra/terraform.md)
+- **English (US) :** [`docs/en-US/README.md`](docs/en-US/README.md) · [Git Hooks](docs/en-US/guides/git-hooks.md) · [M0 Calibration](docs/en-US/benchmarks/m0-calibration.md) · [Synthesia Research](docs/en-US/research/synthesia/00-index.md) · [Grill 001](docs/en-US/planning/grill-001/00-summary.md) · [Grill 002](docs/en-US/planning/grill-002/00-summary.md) · [Terraform](docs/en-US/infra/terraform.md)
 
 ---
 
