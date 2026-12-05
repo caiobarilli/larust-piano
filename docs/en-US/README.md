@@ -22,7 +22,8 @@ French (`fr-FR`) is the canonical language of the project, with full parity in B
 
 ## Technical objectives
 
-- Maintain a clean, reproducible, and auditable foundation on **WSL Debian**.
+- Maintain a clean, reproducible, and auditable foundation, independent of the operating system (macOS, Windows, or Linux).
+- The Maintainer favors Debian as a personal development environment.
 - Run the web/API platform with **Laravel for Rust** (no PHP in the application runtime).
 - Build the real-time musical engine incrementally in **native Rust** (`engine/`: `rp-core`, `rp-midi`), 100% testable headless.
 - Isolate packaging and local execution via multi-stage **Docker** with a non-root container and minimal attack surface.
@@ -63,7 +64,9 @@ larust-piano/
 └── .github/                    # Independent DevSecOps CI/CD workflows and Dependabot
 ```
 
-## Development requirements (WSL Debian)
+## Development requirements
+
+> **Truth FIRST — validated scope:** the project is designed to be independent of the operating system (macOS, Windows, or Linux). To date, the full toolchain has been empirically validated on **Linux (Debian 13 via WSL2 and Ubuntu on GitHub Actions)**; native execution on macOS or Windows (outside WSL) has not yet been empirically validated.
 
 - **Rust** `>= 1.99` (`rustup`, `rustc`, `cargo`, `rustfmt`, `clippy`)
 - **Linux C compiler/linker** (`build-essential` via `apt` or compatible user-space toolchain such as `zig cc`)

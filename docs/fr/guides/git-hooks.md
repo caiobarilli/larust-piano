@@ -8,14 +8,16 @@
 
 ## Versions validées
 
-| Outil | Version fixée | Licence | Emplacement recommandé (WSL Debian) |
+| Outil | Version fixée | Licence | Emplacement recommandé (Linux / WSL) |
 | --- | --- | --- | --- |
 | **Lefthook** | `2.3.1` (`min_version: 2.3.1`) | MIT | `~/.local/bin/lefthook` |
 | **Gitleaks** | `8.30.1` | MIT | `~/.local/bin/gitleaks` |
 
 ---
 
-## Installation (WSL Debian, sans `sudo`, avec vérification SHA256)
+## Installation (Linux `x86_64` — validé sous Debian/WSL2, sans `sudo`, avec SHA256)
+
+> Lefthook et Gitleaks fournissent également des binaires officiels pour macOS et Windows (non encore validés empiriquement sur ce dépôt).
 
 1. Installer **Lefthook `v2.3.1`** :
 
