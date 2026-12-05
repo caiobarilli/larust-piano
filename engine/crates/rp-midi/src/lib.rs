@@ -1,8 +1,14 @@
 pub mod error;
+pub mod inbound;
 pub mod loopback;
+#[cfg(feature = "physical-midi")]
+pub mod midir_backend;
 
 pub use error::MidiError;
+pub use inbound::MidiStats;
 pub use loopback::LoopbackBackend;
+#[cfg(feature = "physical-midi")]
+pub use midir_backend::MidirBackend;
 
 use rp_core::MidiEvent;
 
@@ -13,7 +19,7 @@ pub struct MidiPortInfo {
     pub name: String,
 }
 
-/// Abstract MIDI input backend (`loopback` in M0/R01; OS backend in R02).
+/// Abstract MIDI input backend (`loopback` headless; `midir` under `physical-midi`).
 pub trait MidiBackend {
     fn list_input_ports(&self) -> Result<Vec<MidiPortInfo>, MidiError>;
     fn open_input(&mut self, port_id: &str) -> Result<(), MidiError>;

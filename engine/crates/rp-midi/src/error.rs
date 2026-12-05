@@ -10,6 +10,7 @@ pub enum MidiError {
     NotConnected,
     QueueFull { capacity: usize },
     InvalidMessage(CoreError),
+    Backend(String),
 }
 
 impl fmt::Display for MidiError {
@@ -19,9 +20,10 @@ impl fmt::Display for MidiError {
             Self::AlreadyConnected => write!(f, "MIDI input port is already connected"),
             Self::NotConnected => write!(f, "MIDI input port is not connected"),
             Self::QueueFull { capacity } => {
-                write!(f, "MIDI loopback queue full (capacity: {capacity})")
+                write!(f, "MIDI queue full (capacity: {capacity})")
             }
             Self::InvalidMessage(err) => write!(f, "invalid MIDI message: {err}"),
+            Self::Backend(msg) => write!(f, "MIDI backend error: {msg}"),
         }
     }
 }
