@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: Build frontend assets (Inertia + React + Tailwind via Vite Plus)
-FROM node:24-slim AS frontend-builder
+FROM node:26-slim AS frontend-builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
