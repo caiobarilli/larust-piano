@@ -17,7 +17,7 @@ Fundação de engenharia e início do motor musical (**M0/R01**) do **la Rust Pi
 ## Fora até aprovação explícita do Maintainer
 
 - **R02+ (M0 calibração física, M1–M5):** controladora MIDI física, áudio/síntese, tecnologia gráfica/UI, falling notes, avaliação e persistência web.
-- Decisões arquiteturais ainda pendentes: **D3–D14** e tecnologia gráfica de D2 (`docs/planning/grill-002/09-maintainer-approval.md`).
+- Decisões arquiteturais ainda pendentes: **D3–D14** e tecnologia gráfica de D2 (`docs/fr/planning/grill-002/09-maintainer-approval.md`).
 - Banco de dados permanente, Redis, filas ou serviços extras no `compose.yaml`.
 - Provedor de nuvem, backend remoto Terraform ou execução de `terraform apply`.
 - Criação de tags/releases ou publicação efetiva de imagens no GHCR.

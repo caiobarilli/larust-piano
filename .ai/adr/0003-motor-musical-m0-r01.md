@@ -27,6 +27,6 @@ Com a fundação web (`laravel/`, `ADR 0001`) e pipelines DevSecOps (`ADR 0002`)
 ## Fontes
 
 - `LICENSE`, `README.md`
-- `docs/planning/grill-002/09-maintainer-approval.md`
+- `docs/fr/planning/grill-002/09-maintainer-approval.md`
 - `engine/Cargo.toml`, `engine/crates/rp-core/`, `engine/crates/rp-midi/`
 - `.github/workflows/app-ci.yml`, `.ai/teto.md`

@@ -15,7 +15,7 @@ Teto: 80 linhas
 - Sem rodapé de coautoria de IA nos commits.
 - Dúvida sobre decisão arquitetural não aprovada: registrar como pendência e não inventar decisão.
 - Não parar nem remover containers que não pertençam ao projeto (`larust-piano-*`).
-- Preservar `docs/research/synthesia/`, `docs/planning/grill-001|002/` e `laravel/.agents/skills/`.
+- Preservar `docs/{fr,pt-BR,en-US}/research/synthesia/`, `docs/{fr,pt-BR,en-US}/planning/grill-001|002/` e `laravel/.agents/skills/`.
 
 ## Ambiente
 
@@ -38,3 +38,4 @@ Teto: 80 linhas
 - Para caber no teto, condensa-se a forma, nunca os fatos.
 - Skills próprias do projeto vivem em `.ai/skills/` e são expostas sem duplicação em `.agents/skills/` via symlink para descoberta nativa por AGY e OpenCode.
 - Não duplicar instruções de `laravel/AGENTS.md` nem das 8 skills oficiais em `laravel/.agents/skills/`.
+- Documentação em `docs/` tem paridade em `fr` (canônico), `pt-BR` e `en-US`: agentes devem consultar apenas um idioma por tarefa para economizar contexto.
