@@ -65,7 +65,7 @@ jobs:
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$FILES" | grep -qE '^(\.ai/|\.agents/|docs/|README\.md$|infra/terraform/README\.md$|scripts/check-docs-i18n\.py$|\.github/workflows/app-ci\.yml$)'; then
+          if echo "$FILES" | grep -qE '^(\.ai/|\.agents/|docs/|README\.md$|infra/terraform/README\.md$|scripts/check-(docs-i18n\.py|ai-governance\.sh)$|\.github/workflows/app-ci\.yml$)'; then
             echo "ai=true" >> "$GITHUB_OUTPUT"
           else
             echo "ai=false" >> "$GITHUB_OUTPUT"
@@ -290,22 +290,7 @@ jobs:
 
       - name: Verify .ai/ line caps and .agents/skills symlinks
         shell: bash
-        run: |
-          set -euo pipefail
-          for f in .ai/*.md; do
-            cap=$(sed -n 's/^Teto: \([0-9]\+\) linhas$/\1/p' "$f")
-            lines=$(wc -l < "$f")
-            echo "$f: $lines / ${cap:-none} lines"
-            if [ -n "$cap" ] && [ "$lines" -gt "$cap" ]; then
-              echo "::error file=$f::Line count ($lines) exceeds declared cap ($cap)"
-              exit 1
-            fi
-          done
-
-          for link in .agents/skills/*; do
-            test -L "$link" || { echo "::error::$link must be a symlink to .ai/skills/"; exit 1; }
-            test -f "$link/SKILL.md" || { echo "::error::$link/SKILL.md is broken or missing"; exit 1; }
-          done
+        run: ./scripts/check-ai-governance.sh
 
       - name: Verify multilingual documentation parity and links
         shell: bash
