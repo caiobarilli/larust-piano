@@ -14,9 +14,9 @@
 
 French (`fr-FR`) is the canonical language of the project, with full parity in Brazilian Portuguese and American English:
 
-- **Français (canonical):** [`README.md` (root)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [Terraform](../fr/infra/terraform.md)
-- **Português (BR):** [`docs/pt-BR/README.md`](../pt-BR/README.md) · [Pesquisa Synthesia](../pt-BR/research/synthesia/00-index.md) · [Grill 001](../pt-BR/planning/grill-001/00-summary.md) · [Grill 002](../pt-BR/planning/grill-002/00-summary.md) · [Terraform](../pt-BR/infra/terraform.md)
-- **English (US):** **this document** · [Synthesia Research](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [Terraform](infra/terraform.md)
+- **Français (canonical):** [`README.md` (root)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Git Hooks](../fr/guides/git-hooks.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [Terraform](../fr/infra/terraform.md)
+- **Português (BR):** [`docs/pt-BR/README.md`](../pt-BR/README.md) · [Git Hooks](../pt-BR/guides/git-hooks.md) · [Pesquisa Synthesia](../pt-BR/research/synthesia/00-index.md) · [Grill 001](../pt-BR/planning/grill-001/00-summary.md) · [Grill 002](../pt-BR/planning/grill-002/00-summary.md) · [Terraform](../pt-BR/infra/terraform.md)
+- **English (US):** **this document** · [Git Hooks](guides/git-hooks.md) · [Synthesia Research](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [Terraform](infra/terraform.md)
 
 ---
 

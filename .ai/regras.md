@@ -11,7 +11,7 @@ Teto: 80 linhas
 ## Fluxo
 
 - Trabalhar sempre em branch exclusiva criada a partir da `main` atualizada.
-- Commits organizados por fase, somente com validações locais verdes.
+- Commits organizados por fase, somente com validações locais verdes (sem `--no-verify`; ver `ADR 0004`).
 - Sem rodapé de coautoria de IA nos commits.
 - Dúvida sobre decisão arquitetural não aprovada: registrar como pendência e não inventar decisão.
 - Não parar nem remover containers que não pertençam ao projeto (`larust-piano-*`).

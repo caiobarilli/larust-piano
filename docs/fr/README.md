@@ -12,7 +12,8 @@ Pour la présentation générale, les commandes de démarrage rapide, Docker, la
 
 ## Index de la documentation
 
-### I. Infrastructure as Code
+### I. Guides et Infrastructure as Code
+- [Protection locale — Git Hooks (Lefthook + Gitleaks)](guides/git-hooks.md) — installation, fonctionnement `pre-commit` / `pre-push` et règles WSL/AGY/OpenCode.
 - [Infrastructure Terraform](infra/terraform.md) — présentation et validation en lecture seule de `infra/terraform/`.
 
 ### II. Recherche technique — Dossier Synthesia (RECONs 001–009)
