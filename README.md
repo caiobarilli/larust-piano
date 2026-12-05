@@ -1,67 +1,80 @@
+> **Langue :** **Français** · [Português (BR)](docs/pt-BR/README.md) · [English (US)](docs/en-US/README.md)
+
 # La Rust Piano
 
-**La Rust Piano** é um assistente musical open source para aprender piano, combinando engenharia de software, performance, educação musical e um toque francês de arte. Construído como implementação própria e independente inspirada tecnicamente no Synthesia, combina **Laravel for Rust** para a plataforma web/API, um motor musical nativo em **Rust** (`engine/`), **Docker** para empacotamento reproduzível e **Terraform** para Infraestrutura como Código desacoplada.
+*L'élégance du code, l'art du piano.*
 
-> **Nota sobre decisões arquiteturais:** os documentos em [`docs/research/synthesia/`](docs/research/synthesia/) e [`docs/planning/`](docs/planning/) consolidam pesquisas técnicas (RECONs) e propostas de arquitetura (Grill Sessions 001 e 002) que **ainda aguardam aprovação formal do Maintainer**. Nenhum banco de dados, cache, fila ou provedor de nuvem foi adotado como decisão arquitetural definitiva nesta etapa.
+**La Rust Piano** est un assistant musical open source sous licence **MIT**, conçu pour rendre l'apprentissage du piano accessible à tous, en alliant ingénierie logicielle, performance temps réel, pédagogie musicale et une touche d'élégance française. Implémentation propre et indépendante inspirée techniquement par Synthesia, le projet associe **Laravel for Rust** pour la plateforme web/API, un moteur musical natif en **Rust** (`engine/`), **Docker** pour l'empaquetage reproductible et **Terraform** pour une Infrastructure as Code découplée.
 
-## Objetivos técnicos
+> **Note sur les décisions d'architecture :** les documents dans [`docs/fr/research/synthesia/`](docs/fr/research/synthesia/00-index.md) et [`docs/fr/planning/`](docs/fr/planning/grill-002/00-summary.md) consolident des études techniques (RECONs) et des propositions d'architecture (Grill Sessions 001 et 002). Les décisions effectivement approuvées par le Maintainer sont consignées dans [`.ai/adr/`](.ai/adr/0003-motor-musical-m0-r01.md) ; les points `D3–D14` ainsi que la technologie graphique de `D2` demeurent en attente d'approbation formelle.
 
-- Estabelecer uma fundação limpa, reproduzível e auditável em **WSL Debian**.
-- Executar a plataforma web/API com **Laravel for Rust** (sem PHP no runtime da aplicação).
-- Isolar empacotamento e execução local via **Docker** multi-stage com container não-root e superfície mínima.
-- Manter a **Infraestrutura como Código (Terraform)** logicamente separada em `infra/terraform/`, pronta para pipelines independentes.
-- Preservar integralmente a base de pesquisa (`docs/research/synthesia/`) e planejamento (`docs/planning/`), mantendo `_ref/` fora do controle de versão.
+---
 
-## Stack instalada nesta fundação
+## Documentation multilingue
 
-| Componente | Versão validada | Origem |
+Le français (`fr-FR`) est la langue canonique du projet, avec parité complète en portugais brésilien et en anglais américain :
+
+- **Français (canonique) :** [`docs/fr/README.md`](docs/fr/README.md) · [Recherche Synthesia](docs/fr/research/synthesia/00-index.md) · [Grill 001](docs/fr/planning/grill-001/00-summary.md) · [Grill 002](docs/fr/planning/grill-002/00-summary.md) · [Terraform](docs/fr/infra/terraform.md)
+- **Português (BR) :** [`docs/pt-BR/README.md`](docs/pt-BR/README.md) · [Pesquisa Synthesia](docs/pt-BR/research/synthesia/00-index.md) · [Grill 001](docs/pt-BR/planning/grill-001/00-summary.md) · [Grill 002](docs/pt-BR/planning/grill-002/00-summary.md) · [Terraform](docs/pt-BR/infra/terraform.md)
+- **English (US) :** [`docs/en-US/README.md`](docs/en-US/README.md) · [Synthesia Research](docs/en-US/research/synthesia/00-index.md) · [Grill 001](docs/en-US/planning/grill-001/00-summary.md) · [Grill 002](docs/en-US/planning/grill-002/00-summary.md) · [Terraform](docs/en-US/infra/terraform.md)
+
+---
+
+## Objectifs techniques
+
+- Maintenir une fondation propre, reproductible et auditable sous **WSL Debian**.
+- Exécuter la plateforme web/API avec **Laravel for Rust** (sans PHP dans le runtime de l'application).
+- Construire le moteur musical temps réel de manière incrémentale en **Rust natif** (`engine/` : `rp-core`, `rp-midi`), 100 % testable en mode headless.
+- Isoler l'empaquetage et l'exécution locale via **Docker** multi-stage avec conteneur non-root et surface minimale.
+- Garder l'**Infrastructure as Code (Terraform)** logiquement séparée dans `infra/terraform/`, avec pipelines indépendants.
+- Préserver intégralement les bases de recherche et de planification tout en maintenant `_ref/` hors du contrôle de version.
+
+## Stack validée
+
+| Composant | Version validée | Origine |
 | --- | --- | --- |
-| Sistema (WSL2) | Debian GNU/Linux 13 (trixie) | Ambiente local |
-| Rust / Cargo | `rustc 1.100.1` / `cargo 1.100.1` (`rustup 1.29.3`) | Oficial (`rustup.rs`) |
-| Laravel CLI | `0.5.1` | Oficial (`laravel/cli-releases`) |
-| Laravel for Rust | `laravel-rust 0.2.0` (Rust edition `2024`, MSRV `1.99`) | Oficial (`crates.io` via `laravel new --rust`) |
-| Frontend do scaffold | Inertia v3 + React 19 + TypeScript 5.9 + Tailwind CSS 4 + Vite Plus 1.8 (`Node.js 26.13.1`) | Scaffold oficial Laravel Rust |
-| Docker / Compose | Docker `29.10.1` / Docker Compose `v5.8.1` | Docker Desktop (host Windows) |
-| Terraform | `1.17.3` (`linux_amd64`) | Oficial (`releases.hashicorp.com`) |
+| Système (WSL2) | Debian GNU/Linux 13 (trixie) | Environnement local |
+| Rust / Cargo | `rustc 1.100.1` / `cargo 1.100.1` (`rustup 1.29.3`) | Officiel (`rustup.rs`) |
+| Moteur musical (`engine/`) | Workspace Rust edition `2024` (`rp-core`, `rp-midi` loopback, MSRV `1.99`, 0 dépendance externe) | Implémentation propre (`ADR 0003`) |
+| Laravel CLI | `0.5.1` | Officiel (`laravel/cli-releases`) |
+| Laravel for Rust | `laravel-rust 0.2.0` (Rust edition `2024`, MSRV `1.99`) | Officiel (`crates.io` via `laravel new --rust`) |
+| Frontend du scaffold | Inertia v3 + React 19 + TypeScript + Tailwind CSS 4 + Vite Plus (`Node.js 26.13.1`) | Scaffold officiel Laravel Rust |
+| Docker / Compose | Docker `29.10.1` / Docker Compose `v5.8.1` | Docker Desktop (hôte Windows) |
+| Terraform | `1.17.3` (`linux_amd64`) | Officiel (`releases.hashicorp.com`) |
 
-## Estrutura do repositório
+## Structure du dépôt
 
 ```text
 larust-piano/
-├── compose.yaml                # Orquestração local (serviço único, sem DB/cache/filas)
+├── LICENSE                     # Licence officielle MIT
+├── README.md                   # Documentation principale (français — canonique)
+├── compose.yaml                # Orchestration locale (service unique, sans DB/cache/files)
 ├── docs/
-│   ├── planning/
-│   │   ├── grill-001/          # Propostas iniciais (não aprovadas)
-│   │   └── grill-002/          # Consolidação técnica e roadmap proposto (não aprovado)
-│   └── research/
-│       └── synthesia/          # Dossiê técnico estático (RECONs 001–009)
+│   ├── fr/                     # Documentation canonique en français (index, infra, recherche, planification)
+│   ├── pt-BR/                  # Documentation en portugais brésilien (parité 1:1)
+│   └── en-US/                  # Documentation en anglais américain (parité 1:1)
+├── engine/                     # Workspace Rust du moteur musical (M0/R01 : rp-core, rp-midi loopback)
 ├── infra/
-│   └── terraform/              # IaC desacoplada (bootstrap validado, sem provedor definido)
-├── laravel/
-│   ├── Dockerfile              # Multi-stage build (Node + Rust release + Debian slim não-root)
-│   ├── .dockerignore
-│   ├── Cargo.toml
-│   ├── Cargo.lock
-│   ├── src/                    # Aplicação Laravel for Rust (rotas, handlers, config, models)
-│   ├── resources/              # Views MiniJinja e frontend Inertia/React/TypeScript
-│   ├── database/               # Migrations e seeders do scaffold oficial
-│   └── tests/                  # Testes de integração originais do framework
-├── .gitignore                  # Mantém _ref/, segredos e artefatos locais fora do Git
-└── README.md
+│   └── terraform/              # IaC découplée (bootstrap validé, sans fournisseur cloud défini)
+├── laravel/                    # Plateforme web/API Laravel for Rust + Inertia/React/Tailwind + Dockerfile
+├── scripts/
+│   └── check-docs-i18n.py      # Vérificateur déterministe de parité, sélecteurs et liens relatifs
+├── .ai/                        # Mémoire opérationnelle unique des agents et ADRs
+└── .github/                    # Workflows CI/CD DevSecOps indépendants et Dependabot
 ```
 
-## Requisitos de desenvolvimento (WSL Debian)
+## Prérequis de développement (WSL Debian)
 
 - **Rust** `>= 1.99` (`rustup`, `rustc`, `cargo`, `rustfmt`, `clippy`)
-- **Compilador/linker C** no Linux (`build-essential` via `apt` ou toolchain compatível em user-space como `zig cc`)
-- **Laravel CLI** (`laravel` v0.5.1+ em `~/.laravel/bin`)
-- **Node.js** `>= 22.18` / `>= 24.11` / `>= 26.0` (para build de assets Vite/Inertia)
-- **Docker Desktop** com integração WSL ativada para a distro `Debian` (Settings → Resources → WSL Integration)
+- **Compilateur/éditeur de liens C** sous Linux (`build-essential` via `apt` ou toolchain user-space compatible telle que `zig cc`)
+- **Laravel CLI** (`laravel` v0.5.1+ dans `~/.laravel/bin`)
+- **Node.js** `>= 22.18` / `>= 24.11` / `>= 26.0` (pour le build des assets Vite/Inertia)
+- **Docker Desktop** avec intégration WSL activée pour la distribution `Debian`
 - **Terraform** `>= 1.17.0, < 2.0.0`
 
-## Execução com Docker
+## Exécution avec Docker
 
-1. Gere ou configure `laravel/.env` a partir de `laravel/.env.example` (não versionado) garantindo uma `APP_KEY` válida:
+1. Générer ou configurer `laravel/.env` à partir de `laravel/.env.example` (non versionné) avec une `APP_KEY` valide :
 
 ```bash
 cd laravel
@@ -70,13 +83,13 @@ laravel key:generate
 cd ..
 ```
 
-2. Suba a aplicação com Docker Compose:
+2. Démarrer l'application avec Docker Compose :
 
 ```bash
 docker compose up -d --build
 ```
 
-3. Verifique status, logs, healthcheck e resposta HTTP:
+3. Vérifier l'état, les journaux, le healthcheck et les réponses HTTP :
 
 ```bash
 docker compose ps
@@ -85,45 +98,54 @@ curl -fsS http://localhost:8000/up
 curl -fsS http://localhost:8000/api/version
 ```
 
-4. Consulte consumo de recursos ou encerre o ambiente:
+4. Consulter la consommation de ressources ou arrêter l'environnement :
 
 ```bash
 docker stats --no-stream larust-piano-app
 docker compose down
 ```
 
-> **Nota (WSL sem integração nativa ativa no Docker Desktop):** enquanto a integração da distro `Debian` não estiver habilitada no Docker Desktop Settings, os mesmos comandos funcionam via `docker.exe compose ...`.
+> **Note (WSL sans intégration native active dans Docker Desktop) :** tant que l'intégration de la distribution `Debian` n'est pas activée dans Docker Desktop Settings, les mêmes commandes fonctionnent via `docker.exe compose ...`.
 
-## Compilação, lint e testes (Laravel Rust)
+## Compilation, lint et tests
 
-Todos os comandos abaixo são executados em `laravel/`:
+### Moteur musical (`engine/`)
+
+```bash
+cd engine
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --locked
+```
+
+### Plateforme web (`laravel/`)
 
 ```bash
 cd laravel
 
-# Formatação e lint Rust
+# Formatage et lint Rust
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 
-# Compilação
+# Compilation
 cargo build
 
-# Verificação e build do frontend
+# Vérification et build du frontend
 npm run types:check
 npm run check
 npm run build
 
-# Execução local (sem banco externo; drivers em memória)
+# Exécution locale (sans base externe ; pilotes en mémoire)
 SESSION_DRIVER=memory CACHE_STORE=memory QUEUE_CONNECTION=sync \
   laravel serve --host 127.0.0.1 --port 8000
 ```
 
-### Testes originais do framework
+### Tests d'intégration du framework (`laravel/`)
 
-O scaffold oficial do Laravel for Rust utiliza `.refresh_database()` em `laravel/src/testing.rs` (esperando uma URL PostgreSQL efêmera durante `cargo test`). Para executar os testes originais sem adicionar serviços permanentes ao `compose.yaml`:
+Le scaffold officiel de Laravel for Rust utilise `.refresh_database()` dans `laravel/src/testing.rs` (nécessitant une URL PostgreSQL éphémère durant `cargo test`). Pour exécuter les tests sans ajouter de service permanent à `compose.yaml` :
 
 ```bash
-# Exemplo com instância efêmera descartada após o teste
 docker run -d --rm --name larust-test-pg \
   -e POSTGRES_PASSWORD=testpass \
   -e POSTGRES_DB=laravel \
@@ -136,7 +158,7 @@ DATABASE_URL="postgres://postgres:testpass@127.0.0.1:55432/laravel" cargo test
 docker rm -f larust-test-pg
 ```
 
-## Validação Terraform (somente leitura / sem provisionamento)
+## Validation Terraform (lecture seule / sans provisionnement)
 
 ```bash
 cd infra/terraform
@@ -145,17 +167,21 @@ terraform init -backend=false
 terraform validate
 ```
 
-> **Regra de projeto:** `terraform apply` não é executado nesta etapa e nenhum provedor de nuvem ou backend remoto foi definido unilateralmente.
+> **Règle du projet :** `terraform apply` n'est jamais exécuté automatiquement et aucun fournisseur cloud ni backend distant n'a été choisi unilatéralement.
 
-## Limitações e pendências atuais
+## Validation de la documentation multilingue
 
-- **Decisões arquiteturais pendentes:** itens `D1–D14` em [`docs/planning/grill-002/09-maintainer-approval.md`](docs/planning/grill-002/09-maintainer-approval.md) aguardam aprovação do Maintainer (UI, motor de síntese, backend MIDI, persistência, provedor de nuvem).
-- **Funcionalidades musicais:** ainda não implementadas (fora de escopo da fundação).
-- **Dependência transitiva `vgpu`:** removida na EXEC 008 Fase 1 (`npm audit` = 0 vulnerabilidades).
-- **CI/CD e Releases GHCR:** workflows configurados em `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) e `.github/dependabot.yml`; ver [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Tags `v*.*.*` são criadas exclusivamente pelo Maintainer.
-- **Integração Docker Desktop ↔ WSL Debian:** habilitar a distro `Debian` nas configurações de WSL Integration do Docker Desktop para uso direto de `docker` sem `.exe`.
-- **Toolchain C nativa no WSL Debian:** instalar `build-essential` (`gcc` + `libc6-dev`) quando conveniente, substituindo o wrapper user-space `zig cc`.
+```bash
+python3 scripts/check-docs-i18n.py
+```
 
-## Licença
+## Limites et points en attente
 
-**La Rust Piano** é software livre distribuído sob a licença **MIT** — consulte [`LICENSE`](LICENSE). As licenças originais das dependências e componentes upstream (como `laravel/LICENSE.md`) são preservadas integralmente.
+- **Décisions d'architecture en attente :** les points `D3–D14` et la technologie graphique de `D2` dans [`docs/fr/planning/grill-002/09-maintainer-approval.md`](docs/fr/planning/grill-002/09-maintainer-approval.md) attendent l'approbation formelle du Maintainer (synthèse audio, backend MIDI physique, persistance, fournisseur cloud).
+- **CI/CD et Releases GHCR :** workflows indépendants dans `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) et `.github/dependabot.yml` ; voir [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Les tags `v*.*.*` sont créés exclusivement par le Maintainer.
+- **Intégration Docker Desktop ↔ WSL Debian :** activer la distribution `Debian` dans Docker Desktop Settings pour utiliser `docker` directement sans `.exe`.
+- **Toolchain C native sous WSL Debian :** installer `build-essential` (`gcc` + `libc6-dev`) lorsque souhaité pour remplacer le wrapper user-space `zig cc`.
+
+## Licence
+
+**La Rust Piano** est un logiciel libre distribué sous licence **MIT** — consulter [`LICENSE`](LICENSE). Les licences d'origine des dépendances et composants upstream (telles que `laravel/LICENSE.md`) sont intégralement préservées.

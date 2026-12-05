@@ -1,19 +1,18 @@
-# Infraestrutura — la Rust Piano (Terraform)
+> **Langue :** **Français** · [Português (BR)](../../docs/pt-BR/infra/terraform.md) · [English (US)](../../docs/en-US/infra/terraform.md)
 
-Este diretório concentra exclusivamente a Infraestrutura como Código (Terraform)
-do projeto **la Rust Piano**, mantida logicamente separada da aplicação e com
-pipeline independente.
+# Infrastructure — La Rust Piano (Terraform)
 
-## Estado atual
+Ce répertoire regroupe exclusivement l'Infrastructure as Code (Terraform) du projet **La Rust Piano**, maintenue logiquement séparée de l'application et dotée d'un pipeline indépendant.
 
-- Estrutura inicial (bootstrap) validada com Terraform `>= 1.17.0, < 2.0.0`.
-- Nenhum provedor de nuvem, backend remoto ou recurso foi declarado nesta etapa
-  (decisões pendentes de aprovação do Maintainer).
-- Nenhuma infraestrutura foi provisionada (`terraform apply` não executado).
+## État actuel
 
-## Validação local (somente leitura / sem provisionamento)
+- Structure initiale (bootstrap) validée avec Terraform `>= 1.17.0, < 2.0.0`.
+- Aucun fournisseur cloud, backend distant ni ressource n'a été déclaré à ce stade (décisions en attente d'approbation du Maintainer).
+- Aucune infrastructure n'a été provisionnée (`terraform apply` non exécuté).
 
-```powershell
+## Validation locale (lecture seule / sans provisionnement)
+
+```bash
 terraform fmt -check -recursive
 terraform init -backend=false
 terraform validate
