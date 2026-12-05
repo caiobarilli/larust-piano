@@ -25,5 +25,5 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
    - Mitigação: removida na EXEC 008 Fase 1 (`npm audit` = 0 vulnerabilidades).
 
 6. **`cargo-deny` em virtual workspace interno (`engine/`) com `wildcards = "deny"`**
-   - Causa: membros internos com `publish = false` sem `license` disparam `error[unlicensed]` quando `[licenses.private] ignore = true` não está configurado; dependências internas `path = "..."` sem `version` explícita disparam `error[wildcard]`.
-   - Mitigação: configurar `[licenses.private] ignore = true` no `deny.toml` do workspace (sem relaxar licenças externas) e declarar `version` explícita nas dependências internas por path.
+   - Causa: membros internos sem `license` SPDX disparam `error[unlicensed]`; dependências internas `path = "..."` sem `version` explícita disparam `error[wildcard]`.
+   - Mitigação: declarar `license = "MIT"` em `engine/Cargo.toml` (`[workspace.package]`) com `license.workspace = true` nos crates internos (mantendo `cargo-deny` rigoroso sem `[licenses.private] ignore = true`) e `version` explícita nas dependências internas por path.
