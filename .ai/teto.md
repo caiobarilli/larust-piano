@@ -2,7 +2,7 @@
 
 Teto: 60 linhas
 
-Fundação de engenharia e Marco **M0 (R01–R02)** do **La Rust Piano** (Laravel for Rust + motor Rust `engine/` + Docker + Terraform + DevSecOps).
+Fundação de engenharia, Marco **M0 (R01–R02)** e diretrizes arquiteturais aprovadas da **GRILL 003** (`ADR 0006`, `ADR 0007`) do **La Rust Piano**.
 
 ## Dentro (aprovado)
 
@@ -14,13 +14,14 @@ Fundação de engenharia e Marco **M0 (R01–R02)** do **La Rust Piano** (Larave
 - Pipelines independentes (App CI incluindo `engine/`, Containers/Trivy/SBOM, Infra Terraform, Release GHCR por tag manual) e Dependabot.
 - **M0/R01 (`ADR 0003`):** workspace Rust `engine/` com `rp-core` (`MidiEvent`, estado de notas/acordes/pedais, `trait Clock`, `MonotonicClock`, `FakeClock`) e `rp-midi` (`trait MidiBackend`, backend `loopback` determinístico).
 - **M0/R02 (`ADR 0005`):** `MidirBackend` multiplataforma atrás de feature opcional `physical-midi` (`midir 0.11.2`, MIT), fila bounded com contadores (`received`/`dropped`/`ignored`), CLI `rp-midi-probe`, matriz CI Linux/Windows/macOS e relatório de calibração M0.
+- **Deliberações GRILL 003 (`ADR 0006`, `ADR 0007`):** diretrizes `DEC-01` a `DEC-11` registradas e roadmap revisado M0–M5 aprovado para orientar o spike de M1 após a calibração física M0/R02.
 
-## Fora até aprovação explícita do Maintainer
+## Fora até início explícito de cada marco
 
-- **R03+ (M1–M5):** teclado visual/UI gráfica, áudio/síntese, falling notes, avaliação e persistência web.
-- Decisões arquiteturais ainda pendentes: **D3, D7–D9, D11–D12**, tecnologia gráfica de **D2** e pendência de abstração segura de **D13** (`docs/fr/planning/grill-002/09-maintainer-approval.md`).
+- **M1–M5 (código funcional):** implementação de UI (`egui`, após spike de 2 dias `DEC-01`), síntese (`DEC-02`), falling notes, avaliação e persistência SQLite WAL (`DEC-04`).
+- **Identidade visual (`DEC-11`):** mantida estritamente em aberto até rodada dedicada de Design.
+- **Fase 2 (M6+):** `Recital`, `MusicXML`, MIDI-out/Key Lights (`D8`), `SysEx`, `BankSelect`, gravador `.mid`, padrões de bateria, gráficos avançados, WCAG AAA e mobile.
 - Banco de dados permanente, Redis, filas ou serviços extras no `compose.yaml`.
 - Provedor de nuvem, backend remoto Terraform ou execução de `terraform apply`.
 - Criação de tags/releases ou publicação efetiva de imagens no GHCR.
 - Instalação de skills externas sem aprovação individual do Maintainer.
-- Laravel Boost (PHP) ou MCPs comunitários não verificados para Laravel Rust.

@@ -16,8 +16,9 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 8 | Adendo Licença MIT e Identidade do Projeto | feito | PR #12 (`9b5aa5c`). `LICENSE` MIT na raiz, `license = "MIT"` em `engine/`, `cargo-deny` rigoroso, `README.md` e `ADR 0003`. |
 | 9 | EXEC 010 — Internacionalização da documentação (`fr`/`pt-BR`/`en-US`) | feito | PR #13 (`4ec65ad`). `README.md` em `fr-FR` canônico, 90 docs com paridade 1:1, `scripts/check-docs-i18n.py`. |
 | 10 | EXEC 011 — Proteção local (Lefthook + Gitleaks) | feito | PR #14 (`1c8c7b9`). `lefthook.yml` (`2.3.1`), `gitleaks` (`8.30.1`), `ADR 0004`, guia trilíngue, retificação SO. |
-| 11 | EXEC 012 — M0/R02 Entrada MIDI Física e Calibração | em curso | `MidirBackend` (`physical-midi`), `rp-midi-probe`, CI Linux/Win/macOS, `ADR 0005`; aguarda bancada física MPK. |
-| 12 | Aprovação D3, D7–D9, D11–D12 + UI gráfica (D2) | pendente | `docs/fr/planning/grill-002/09-maintainer-approval.md` (D7/D8 bloqueiam R03; D2 UI bloqueia R04). |
+| 11 | EXEC 012 — M0/R02 Entrada MIDI Física e Calibração | em curso | PR #15 (`48ff04a`). `MidirBackend` (`physical-midi`), `rp-midi-probe`, CI 3 SOs, `ADR 0005`; aguarda execução bare metal MPK. |
+| 12 | GRILL 003 — Arquitetura, Experiência Musical e Roadmap M0–M5 | feito | 4 rodadas × 4 subagentes; `DEC-01` a `DEC-11` aprovadas (`ADR 0006`, `ADR 0007`); dossiê e roadmap trilíngues em `docs/*/planning/grill-003/`. |
+| 13 | Spike M1 (`DEC-01` `egui`) + Auditoria `rustysynth` (`DEC-02`) | pendente | Após calibração física M0/R02 no Windows; abre execução M1 no WSL/OpenCode. |
 
 ## Melhorias em aberto
 
