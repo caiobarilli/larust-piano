@@ -24,7 +24,7 @@ Estado: `feito`, `em curso` ou `pendente`.
 ## Melhorias em aberto
 
 - `RAW_BOOL_PARAM` ×2 em `engine/crates/rp-core/src/state.rs:97,109` (audit OhMyRust, score 90/100) — corrigir em rodada própria, código intocado nesta EXEC.
-- Instalar `pkg-config` + `libasound2-dev` no WSL Debian para o clippy `--all-features` do `rp-midi` (alsa-sys) compilar.
+- Instalar `pkg-config` + `libasound2-dev` no WSL Debian para o clippy `--all-features` do `rp-midi` (alsa-sys) compilar. → **RESOLVIDO 07/12: instalados pelo Maintainer (pkg-config 1.8.1, ALSA 1.2.14); clippy/test --all-features PASS.**
 
 ## Requisitos funcionais (REQ) — para planejamento posterior (não implementar agora)
 
