@@ -8,12 +8,18 @@ publish.workspace = true
 
 [dependencies]
 rp-core = { path = "../rp-core", version = "0.1.0" }
-rp-midi = { path = "../rp-midi", version = "0.1.0", features = ["physical-midi"] }
+rp-midi = { path = "../rp-midi", version = "0.1.0" }
 eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+
+[features]
+# `midi` pulls the physical backend (midir/alsa/winmm) for the rp-freeplay bin;
+# the library itself stays headless with zero external deps active (ADR 0005 D5).
+midi = ["rp-midi/physical-midi"]
 
 [[bin]]
 name = "rp-freeplay"
 path = "src/bin/rp_freeplay.rs"
+required-features = ["midi"]
 
 [lints]
 workspace = true

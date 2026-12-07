@@ -264,7 +264,7 @@ jobs:
         run: cargo build --release --bin rp-midi-probe --features physical-midi --locked
 
       - name: Build rp-freeplay (release)
-        run: cargo build --release --bin rp-freeplay --features physical-midi --locked
+        run: cargo build --release --bin rp-freeplay --features rp-render/midi --locked
 
       - name: Upload Windows rp-midi-probe.exe for bare-metal bench
         if: runner.os == 'Windows'
