@@ -1,6 +1,13 @@
 # Reference materials (never versioned)
 _ref/
 
+# Terraform state and backups (never versioned)
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+.terraform/
+crash.log
+
 # Local environment secrets
 .env
 .env.*
