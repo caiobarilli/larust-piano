@@ -263,12 +263,23 @@ jobs:
       - name: Build rp-midi-probe (release)
         run: cargo build --release --bin rp-midi-probe --features physical-midi --locked
 
+      - name: Build rp-freeplay (release)
+        run: cargo build --release --bin rp-freeplay --features physical-midi --locked
+
       - name: Upload Windows rp-midi-probe.exe for bare-metal bench
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rp-midi-probe-windows-x86_64
           path: engine/target/release/rp-midi-probe.exe
+          retention-days: 14
+
+      - name: Upload Windows rp-freeplay.exe for visual Free Play (M1)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rp-freeplay-windows-x86_64
+          path: engine/target/release/rp-freeplay.exe
           retention-days: 14
 
   engine-security:
