@@ -19,8 +19,25 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 11 | EXEC 012 — M0/R02 Entrada MIDI Física e Calibração | em curso | PR #15 (`48ff04a`). `MidirBackend` (`physical-midi`), `rp-midi-probe`, CI 3 SOs, `ADR 0005`; aguarda execução bare metal MPK. |
 | 12 | GRILL 003 — Arquitetura, Experiência Musical e Roadmap M0–M5 | feito | 4 rodadas × 4 subagentes; `DEC-01` a `DEC-11` aprovadas (`ADR 0006`, `ADR 0007`); dossiê e roadmap trilíngues em `docs/*/planning/grill-003/`. |
 | 13 | Spike M1 (`DEC-01` `egui`) + Auditoria `rustysynth` (`DEC-02`) | pendente | Após calibração física M0/R02 no Windows; abre execução M1 no WSL/OpenCode. |
+| 14 | EXEC 013 — Consolidação OhMyRust e governança | em curso | Branch `chore/exec-013-ohmyrust-consolidacao`. Skills OhMyRust 0.1.0 (MIT) consolidadas em `.ai/skills/ohmyrust/` (+ espelho `.agents/skills/`, `PROVENANCE.md`); `.gitignore` += `*.tfstate*` (0 states rastreados). Gate `engine/`: fmt/test/audit pass (score 90); clippy bloqueado por ambiente (`pkg-config`/ALSA ausentes — sem alteração de código); `cargo-deny`/`machete` degraded (não instalados, por restrição). |
 
 ## Melhorias em aberto
+
+- `RAW_BOOL_PARAM` ×2 em `engine/crates/rp-core/src/state.rs:97,109` (audit OhMyRust, score 90/100) — corrigir em rodada própria, código intocado nesta EXEC.
+- Instalar `pkg-config` + `libasound2-dev` no WSL Debian para o clippy `--all-features` do `rp-midi` (alsa-sys) compilar.
+
+## Requisitos funcionais (REQ) — para planejamento posterior (não implementar agora)
+
+- **REQ 1 — Configuração e calibração MIDI (UI/Settings):** seleção/ativação do dispositivo, ajuste de
+  intensidade (velocity), detecção e redefinição de nota mínima/máxima, representação visual das teclas,
+  feedback MIDI em tempo real, suporte a 25/49/61/88 teclas. Já contemplado em parte pela GRILL 003:
+  zoom 88/faixa e presets 18–76/Custom adiado para Fase 2 (`DEC-05`); Key Lights (`D8`) Fase 2;
+  calibração de bancada M0/R02 é separada (bench, ADR 0005). Falta planejar: tela de Settings MIDI v1.
+- **REQ 2 — Instrumentos virtuais (GM):** 16 famílias / 128 programas, seleção e troca de timbre em
+  tempo real, reprodução por teclado físico e virtual, SoundFonts com licença verificada. Base já
+  aprovada: `DEC-02` (`rustysynth` atrás de `trait SynthEngine`), `DEC-03` (1 SF2 permissivo auditado),
+  M1 `ProgramChange` + Canal 9 GM, M2 Free Play sonoro. Falta planejar: UI de seleção de programas
+  e mapeamento GM 128 (M2/M3, `MidiOutputBackend` externo fica Fase 2).
 
 - Ativar integração nativa Docker Desktop ↔ WSL Debian (para uso de `docker` sem `.exe`).
 - Configurar proteção de branch (ruleset) na `main` com os 3 gates obrigatórios.
