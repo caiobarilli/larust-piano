@@ -4,6 +4,7 @@ members = [
     "crates/rp-core",
     "crates/rp-midi",
     "crates/rp-render",
+    "crates/rp-synth",
 ]
 
 [workspace.package]
