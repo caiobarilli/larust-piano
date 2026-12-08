@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../pt-BR/guides/git-hooks.md) · [English (US)](../../en-US/guides/git-hooks.md)
+> **Langue :** **Français** · [Português (BR)](../../pt-BR/guides/git-hooks.md) · [English (US)](../../en-US/guides/git-hooks.md) · [繁體中文](../../zh-TW/guides/git-hooks.md)
 
 # Protection locale du développement — Git Hooks (Lefthook + Gitleaks)
 

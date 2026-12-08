@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/research/synthesia/02-audio-engine.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/02-audio-engine.md)
+> **Idioma:** [Français](../../../fr/research/synthesia/02-audio-engine.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/02-audio-engine.md) · [繁體中文](../../../zh-TW/research/synthesia/02-audio-engine.md)
 
 # RECON 008 — Motor musical do Synthesia 10.9 (BASS / BASSMIDI)
 

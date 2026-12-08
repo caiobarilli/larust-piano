@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/research/synthesia/04-timing.md) · [Português (BR)](../../../pt-BR/research/synthesia/04-timing.md) · **English (US)**
+> **Language:** [Français](../../../fr/research/synthesia/04-timing.md) · [Português (BR)](../../../pt-BR/research/synthesia/04-timing.md) · **English (US)** · [繁體中文](../../../zh-TW/research/synthesia/04-timing.md)
 
 # RECON 008 — Synthesia 10.9 Time Management
 

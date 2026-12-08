@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/research/synthesia/00-index.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/00-index.md)
+> **Idioma:** [Français](../../../fr/research/synthesia/00-index.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/00-index.md) · [繁體中文](../../../zh-TW/research/synthesia/00-index.md)
 
 # Dossiê técnico — Synthesia 10.9 (base de conhecimento para o la Rust Piano)
 

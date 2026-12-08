@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-002/02-proposed-architecture.md) · [Português (BR)](../../../pt-BR/planning/grill-002/02-proposed-architecture.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-002/02-proposed-architecture.md) · [Português (BR)](../../../pt-BR/planning/grill-002/02-proposed-architecture.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-002/02-proposed-architecture.md)
 
 # GRILL 002 — Proposed Architecture
 

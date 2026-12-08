@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/research/synthesia/03-graphics.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/03-graphics.md)
+> **Idioma:** [Français](../../../fr/research/synthesia/03-graphics.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/03-graphics.md) · [繁體中文](../../../zh-TW/research/synthesia/03-graphics.md)
 
 # RECON 008 — Renderização gráfica do Synthesia 10.9
 

@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-002/01-technical-decisions.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/01-technical-decisions.md)
+> **Idioma:** [Français](../../../fr/planning/grill-002/01-technical-decisions.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/01-technical-decisions.md) · [繁體中文](../../../zh-TW/planning/grill-002/01-technical-decisions.md)
 
 # GRILL 002 — Decisões técnicas D1–D14 (recomendações com justificativa)
 

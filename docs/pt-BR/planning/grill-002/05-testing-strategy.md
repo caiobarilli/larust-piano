@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-002/05-testing-strategy.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/05-testing-strategy.md)
+> **Idioma:** [Français](../../../fr/planning/grill-002/05-testing-strategy.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/05-testing-strategy.md) · [繁體中文](../../../zh-TW/planning/grill-002/05-testing-strategy.md)
 
 # GRILL 002 — Estratégia de testes
 

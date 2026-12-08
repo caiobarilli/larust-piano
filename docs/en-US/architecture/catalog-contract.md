@@ -1,4 +1,4 @@
-> **Language:** [Français](../../fr/architecture/catalog-contract.md) · [Português (BR)](../../pt-BR/architecture/catalog-contract.md) · **English (US)**
+> **Language:** [Français](../../fr/architecture/catalog-contract.md) · [Português (BR)](../../pt-BR/architecture/catalog-contract.md) · **English (US)** · [繁體中文](../../zh-TW/architecture/catalog-contract.md)
 
 # Musical Catalog Foundation Contract (`laravel/`)
 

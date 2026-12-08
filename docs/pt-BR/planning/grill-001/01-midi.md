@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-001/01-midi.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-001/01-midi.md)
+> **Idioma:** [Français](../../../fr/planning/grill-001/01-midi.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-001/01-midi.md) · [繁體中文](../../../zh-TW/planning/grill-001/01-midi.md)
 
 # GRILL 001 — MIDI Engineer (propostas)
 

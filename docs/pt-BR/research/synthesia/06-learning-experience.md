@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/research/synthesia/06-learning-experience.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/06-learning-experience.md)
+> **Idioma:** [Français](../../../fr/research/synthesia/06-learning-experience.md) · **Português (BR)** · [English (US)](../../../en-US/research/synthesia/06-learning-experience.md) · [繁體中文](../../../zh-TW/research/synthesia/06-learning-experience.md)
 
 # RECON 008 — Experiência de aprendizado do Synthesia (documentação pública)
 

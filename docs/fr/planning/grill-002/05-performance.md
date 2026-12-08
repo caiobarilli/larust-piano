@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/05-performance.md) · [English (US)](../../../en-US/planning/grill-002/05-performance.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/05-performance.md) · [English (US)](../../../en-US/planning/grill-002/05-performance.md) · [繁體中文](../../../zh-TW/planning/grill-002/05-performance.md)
 
 # GRILL 002 — Performance Engineer (affinage post-critique + nouvelles prémisses)
 

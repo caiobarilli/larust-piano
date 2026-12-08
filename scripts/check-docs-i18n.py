@@ -8,11 +8,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCALES = ("fr", "pt-BR", "en-US")
+LOCALES = ("fr", "pt-BR", "en-US", "zh-TW")
 SELECTOR_PREFIXES = {
     "fr": "> **Langue :**",
     "pt-BR": "> **Idioma:**",
     "en-US": "> **Language:**",
+    "zh-TW": "> **語言：**",
 }
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 

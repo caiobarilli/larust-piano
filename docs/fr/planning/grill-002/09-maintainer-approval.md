@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/09-maintainer-approval.md) · [English (US)](../../../en-US/planning/grill-002/09-maintainer-approval.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/09-maintainer-approval.md) · [English (US)](../../../en-US/planning/grill-002/09-maintainer-approval.md) · [繁體中文](../../../zh-TW/planning/grill-002/09-maintainer-approval.md)
 
 # GRILL 002 — Approbations en attente du Maintainer
 

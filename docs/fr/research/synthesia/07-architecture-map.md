@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/07-architecture-map.md) · [English (US)](../../../en-US/research/synthesia/07-architecture-map.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/07-architecture-map.md) · [English (US)](../../../en-US/research/synthesia/07-architecture-map.md) · [繁體中文](../../../zh-TW/research/synthesia/07-architecture-map.md)
 
 # RECON 008 — Carte architecturale de Synthesia 10.9 (étayée par preuves)
 

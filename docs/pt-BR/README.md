@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../README.md) · **Português (BR)** · [English (US)](../en-US/README.md)
+> **Idioma:** [Français](../../README.md) · **Português (BR)** · [English (US)](../en-US/README.md) · [繁體中文](../zh-TW/README.md)
 
 # La Rust Piano
 

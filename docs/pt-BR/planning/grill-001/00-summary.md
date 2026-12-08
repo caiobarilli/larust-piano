@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-001/00-summary.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-001/00-summary.md)
+> **Idioma:** [Français](../../../fr/planning/grill-001/00-summary.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-001/00-summary.md) · [繁體中文](../../../zh-TW/planning/grill-001/00-summary.md)
 
 # GRILL 001 — Sumário consolidado
 

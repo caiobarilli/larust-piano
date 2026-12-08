@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/research/synthesia/01-midi.md) · [Português (BR)](../../../pt-BR/research/synthesia/01-midi.md) · **English (US)**
+> **Language:** [Français](../../../fr/research/synthesia/01-midi.md) · [Português (BR)](../../../pt-BR/research/synthesia/01-midi.md) · **English (US)** · [繁體中文](../../../zh-TW/research/synthesia/01-midi.md)
 
 # RECON 008 — Synthesia 10.9 MIDI Subsystem
 

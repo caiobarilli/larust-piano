@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-001/03-graphics.md) · [Português (BR)](../../../pt-BR/planning/grill-001/03-graphics.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-001/03-graphics.md) · [Português (BR)](../../../pt-BR/planning/grill-001/03-graphics.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-001/03-graphics.md)
 
 # GRILL 001 — Graphics Engineer (proposals + post-critique revision)
 

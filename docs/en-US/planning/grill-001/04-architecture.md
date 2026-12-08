@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-001/04-architecture.md) · [Português (BR)](../../../pt-BR/planning/grill-001/04-architecture.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-001/04-architecture.md) · [Português (BR)](../../../pt-BR/planning/grill-001/04-architecture.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-001/04-architecture.md)
 
 # GRILL 001 — Software Architect (proposals + post-critique revision)
 
