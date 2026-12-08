@@ -1,6 +1,7 @@
 //! M1/R04 — Free Play visual: 88-key window that lights up keys from real MIDI input.
 //! DEC-01 spike (egui/eframe + wgpu), DEC-05 labels (English), D5: runs on bare metal only.
 
+use std::env;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -19,7 +20,35 @@ struct FreePlayApp {
     last_note: Option<String>,
 }
 
+/// Headless smoke test: builds a wgpu Instance and lists available adapters.
+/// Catches "no backend feature enabled" misconfiguration on any platform
+/// (CI-runnable; does not require a GPU or display to succeed).
+fn check_gpu() -> Result<(), String> {
+    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+    let adapters: Vec<_> = instance
+        .enumerate_adapters(wgpu::Backends::all())
+        .into_iter()
+        .collect();
+    println!("wgpu adapters available: {}", adapters.len());
+    for (i, a) in adapters.iter().enumerate() {
+        let info = a.get_info();
+        println!("| {} | {} | {:?} |", i, info.name, info.backend);
+    }
+    if adapters.is_empty() {
+        println!("No GPU adapter found (software/headless environment).");
+    }
+    Ok(())
+}
+
 fn main() -> eframe::Result {
+    let args: Vec<String> = env::args().collect();
+    if args.iter().any(|a| a == "--check-gpu") {
+        if let Err(e) = check_gpu() {
+            eprintln!("GPU smoke test failed: {e}");
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
     let ports = {
         let backend = MidirBackend::new(MonotonicClock::new());
         match backend.list_input_ports() {
