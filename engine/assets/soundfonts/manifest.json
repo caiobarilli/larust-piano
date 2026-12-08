@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "adr": "ADR-0011",
+    "distribution": "sidecar_bundled_with_installer",
+    "git_storage": "forbidden_raw_sf2_never_committed",
+    "immutable_mirror_strategy": "project_github_release_assets_pinned_by_sha256_pending_maintainer_approval",
+    "mirror_published": false,
+    "offline_first_run": true,
+    "sidecar_relative_dir": "assets/soundfonts"
+  },
+  "max_size_bytes": 268435456,
+  "selected_default": null,
+  "selection_status": "pending_maintainer_sonic_audition_on_windows",
+  "candidates": [
+    {
+      "id": "fluidr3-gm-3.1",
+      "name": "Fluid R3 GM",
+      "filename": "FluidR3_GM.sf2",
+      "version": "3.1",
+      "size_bytes": 148398306,
+      "sha256": "74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0",
+      "sf2_spec_version": "2.1",
+      "gm1_bank0_programs": 128,
+      "percussion_bank128_kits": 31,
+      "presets_total": 189,
+      "instruments_total": 193,
+      "sample_headers_total": 1418,
+      "license_spdx": "MIT",
+      "provenance": {
+        "upstream_author": "Frank Wen (2000-2002, 2008) & 13 named contributors",
+        "upstream_license_files": [
+          "COPYING",
+          "README"
+        ],
+        "upstream_source_url": "https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz",
+        "sample_level_audit": "Primary COPYING and README verified in upstream tarball: MIT license; public domain samples plus Frank Wen and 13 named contributors. Note: Debian packaging files (debian/*) are GPL-2+, separate from upstream .sf2 asset."
+      }
+    },
+    {
+      "id": "musescore-general-0.2",
+      "name": "MuseScore_General v0.2",
+      "filename": "MuseScore_General.sf2",
+      "version": "0.2",
+      "size_bytes": 215614036,
+      "sha256": "ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3",
+      "sf2_spec_version": "2.1",
+      "gm1_bank0_programs": 128,
+      "percussion_bank128_kits": 37,
+      "presets_total": 309,
+      "instruments_total": 204,
+      "sample_headers_total": 1246,
+      "license_spdx": "MIT",
+      "provenance": {
+        "upstream_author": "Frank Wen (2000-2002), Michael Cowgill (2014-2017), S. Christian Collins (2018-2020)",
+        "upstream_license_files": [
+          "MuseScore_General_License.md",
+          "MuseScore_General_Sample_Sources.csv"
+        ],
+        "upstream_source_url": "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2",
+        "sample_level_audit": "All 216 rows of MuseScore_General_Sample_Sources.csv audited directly: zero copyleft/NC/SA entries (MIT, CC0-1.0/VCSL, and Public Domain only; Preset 0:0 Grand Piano derives from AKAI S5000 Splendid Grand Steinway Model D confirmed Public Domain)."
+      }
+    }
+  ]
+}

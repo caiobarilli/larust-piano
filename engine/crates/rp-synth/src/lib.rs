@@ -9,6 +9,7 @@ pub mod null;
 pub mod recovery;
 #[cfg(feature = "rustysynth")]
 pub mod rustysynth_backend;
+pub mod sf2;
 
 pub use engine::{ReleaseMode, SynthEngine};
 pub use null::NullSynth;
@@ -17,3 +18,9 @@ pub use recovery::{
 };
 #[cfg(feature = "rustysynth")]
 pub use rustysynth_backend::{RustySynthConfig, RustySynthEngine, RustySynthError};
+#[cfg(feature = "rustysynth")]
+pub use sf2::loader::{AsyncSoundFontLoad, ValidatedSoundFont, load_validated_soundfont};
+pub use sf2::{
+    MAX_SF2_BYTES, SIDECAR_DIR, Sf2Error, Sf2Inspection, resolve_sidecar_soundfont,
+    sha256_file_bounded, sha256_hex_bytes, validate_sf2_file, validate_sf2_reader,
+};
