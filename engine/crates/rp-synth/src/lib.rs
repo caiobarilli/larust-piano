@@ -6,6 +6,7 @@
 
 pub mod engine;
 pub mod null;
+pub mod output;
 pub mod recovery;
 #[cfg(feature = "rustysynth")]
 pub mod rustysynth_backend;
@@ -13,6 +14,12 @@ pub mod sf2;
 
 pub use engine::{ReleaseMode, SynthEngine};
 pub use null::NullSynth;
+#[cfg(feature = "audio-output")]
+pub use output::CpalAudioOutput;
+pub use output::{
+    AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, NullAudioOutput,
+    render_stereo_callback,
+};
 pub use recovery::{
     ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs, recover_all,
 };

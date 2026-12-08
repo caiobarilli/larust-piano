@@ -40,7 +40,7 @@ impl ProgramTable {
     }
 
     /// Re-applies all non-default programs to `engine` after a hard `reset()`.
-    pub fn restore<E: SynthEngine>(&self, engine: &mut E) {
+    pub fn restore<E: SynthEngine + ?Sized>(&self, engine: &mut E) {
         for raw_ch in 0..16_u8 {
             if let Ok(channel) = Channel::new(raw_ch) {
                 let program = self.programs[channel.as_usize()];
@@ -67,7 +67,7 @@ pub struct RecoveryStats {
     pub cleared: bool,
 }
 
-fn recover_once<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> RecoveryStats {
+fn recover_once<E: SynthEngine + ?Sized>(consumer: &SpscConsumer, engine: &mut E) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
     stats.discarded += consumer.drain(&mut |_| {}) as u64;
     sweep(engine, &mut stats);
@@ -76,7 +76,7 @@ fn recover_once<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> Reco
 
 /// Pedals off (sustain + sostenuto), explicit note_off for all 128 notes on
 /// all 16 channels, then `reset` — deterministic silence (D-R05.6).
-fn sweep<E: SynthEngine>(engine: &mut E, stats: &mut RecoveryStats) {
+fn sweep<E: SynthEngine + ?Sized>(engine: &mut E, stats: &mut RecoveryStats) {
     for raw_channel in 0..16_u8 {
         if let (Ok(channel), Ok(zero)) = (Channel::new(raw_channel), ControlValue::new(0)) {
             engine.control_change(channel, 64, zero);
@@ -98,7 +98,10 @@ fn sweep<E: SynthEngine>(engine: &mut E, stats: &mut RecoveryStats) {
 }
 
 /// Runs the recovery protocol until the pending-loss counter is cleared (`D-R05.6`).
-pub fn recover_all<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> RecoveryStats {
+pub fn recover_all<E: SynthEngine + ?Sized>(
+    consumer: &SpscConsumer,
+    engine: &mut E,
+) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
     loop {
         let pending = consumer.lost();
@@ -132,7 +135,7 @@ pub enum PumpOutcome {
     Ended(RecoveryStats, usize),
 }
 
-fn apply_event<E: SynthEngine>(
+fn apply_event<E: SynthEngine + ?Sized>(
     engine: &mut E,
     programs: Option<&mut ProgramTable>,
     event: MidiEvent,
@@ -161,7 +164,7 @@ fn apply_event<E: SynthEngine>(
 }
 
 /// One audio-callback pump preserving active GM programs across `recover_all`.
-pub fn pump_with_programs<E: SynthEngine>(
+pub fn pump_with_programs<E: SynthEngine + ?Sized>(
     consumer: &SpscConsumer,
     engine: &mut E,
     programs: &mut ProgramTable,
@@ -205,12 +208,16 @@ pub fn pump_with_programs<E: SynthEngine>(
 }
 
 /// Stateless convenience pump (preserves ADR 0008 signature for headless callers).
-pub fn pump<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E, max: usize) -> PumpOutcome {
+pub fn pump<E: SynthEngine + ?Sized>(
+    consumer: &SpscConsumer,
+    engine: &mut E,
+    max: usize,
+) -> PumpOutcome {
     let mut scratch_programs = ProgramTable::new();
     pump_with_programs(consumer, engine, &mut scratch_programs, max)
 }
 
-fn finalize<E: SynthEngine>(engine: &mut E) -> RecoveryStats {
+fn finalize<E: SynthEngine + ?Sized>(engine: &mut E) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
     sweep(engine, &mut stats);
     stats.cleared = true;

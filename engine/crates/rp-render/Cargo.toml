@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 rp-core = { path = "../rp-core", version = "0.1.0", optional = true }
 rp-midi = { path = "../rp-midi", version = "0.1.0", optional = true }
+rp-synth = { path = "../rp-synth", version = "0.1.0", optional = true }
 # GUI stack is feature-gated: the geometry library stays headless with zero
 # external deps (ADR 0005 D5); the rp-freeplay bin requires the `midi` feature.
 eframe = { version = "0.33", optional = true, default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
@@ -16,7 +17,18 @@ egui-wgpu = { version = "0.33.3", optional = true, default-features = false }
 wgpu = { version = "27", optional = true, default-features = false }
 
 [features]
-midi = ["dep:rp-core", "dep:rp-midi", "rp-midi/physical-midi", "eframe", "egui-wgpu", "egui-wgpu/default", "wgpu"]
+midi = [
+    "dep:rp-core",
+    "dep:rp-midi",
+    "rp-midi/physical-midi",
+    "dep:rp-synth",
+    "rp-synth/rustysynth",
+    "rp-synth/audio-output",
+    "eframe",
+    "egui-wgpu",
+    "egui-wgpu/default",
+    "wgpu",
+]
 
 [[bin]]
 name = "rp-freeplay"
