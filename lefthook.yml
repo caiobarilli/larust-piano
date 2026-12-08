@@ -20,7 +20,7 @@ pre-commit:
       run: PATH="$HOME/.local/bin:$PATH" ./scripts/check-staged-fmt.sh terraform {staged_files}
 
     - name: frontend-check
-      glob: "laravel/resources/**.{ts,tsx,js,jsx,css}"
+      glob: "{laravel/resources/**.{ts,tsx,js,jsx,css},laravel/database/**.json,laravel/*.json}"
       run: npm --prefix laravel run check
 
     - name: ai-governance
