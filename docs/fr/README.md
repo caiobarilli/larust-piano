@@ -26,3 +26,4 @@ Pour la présentation générale, les commandes de démarrage rapide, Docker, la
 
 ### IV. Décisions approuvées et gouvernance
 - Les décisions officiellement approuvées par le Maintainer résident dans [`.ai/adr/`](../../.ai/adr/0003-motor-musical-m0-r01.md) (mémoire opérationnelle unique, non dupliquée par langue).
+- **Architecture & ADRs publiés :** [Contrat du Catalogue Musical (ADR 0010)](architecture/catalog-contract.md) · [Robustesse Audio RT et Freeplay (ADR 0012 — GRILL 005)](architecture/adr-0012-audio-freeplay.md)

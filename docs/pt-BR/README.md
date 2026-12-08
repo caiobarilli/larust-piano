@@ -14,9 +14,10 @@
 
 O francês (`fr-FR`) é o idioma canônico do projeto, com paridade completa em português brasileiro e inglês americano:
 
-- **Français (canônico):** [`README.md` (raiz)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Git Hooks](../fr/guides/git-hooks.md) · [Calibration M0](../fr/benchmarks/m0-calibration.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [Terraform](../fr/infra/terraform.md)
-- **Português (BR):** **este documento** · [Git Hooks](guides/git-hooks.md) · [Calibração M0](benchmarks/m0-calibration.md) · [Pesquisa Synthesia](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [Terraform](infra/terraform.md)
-- **English (US):** [`docs/en-US/README.md`](../en-US/README.md) · [Git Hooks](../en-US/guides/git-hooks.md) · [M0 Calibration](../en-US/benchmarks/m0-calibration.md) · [Synthesia Research](../en-US/research/synthesia/00-index.md) · [Grill 001](../en-US/planning/grill-001/00-summary.md) · [Grill 002](../en-US/planning/grill-002/00-summary.md) · [Terraform](../en-US/infra/terraform.md)
+- **Français (canônico):** [`README.md` (raiz)](../../README.md) · [`docs/fr/README.md`](../fr/README.md) · [Git Hooks](../fr/guides/git-hooks.md) · [Calibration M0](../fr/benchmarks/m0-calibration.md) · [Recherche Synthesia](../fr/research/synthesia/00-index.md) · [Grill 001](../fr/planning/grill-001/00-summary.md) · [Grill 002](../fr/planning/grill-002/00-summary.md) · [ADR 0012 (Audio & Freeplay)](../fr/architecture/adr-0012-audio-freeplay.md) · [Terraform](../fr/infra/terraform.md)
+- **Português (BR):** **este documento** · [Git Hooks](guides/git-hooks.md) · [Calibração M0](benchmarks/m0-calibration.md) · [Pesquisa Synthesia](research/synthesia/00-index.md) · [Grill 001](planning/grill-001/00-summary.md) · [Grill 002](planning/grill-002/00-summary.md) · [ADR 0012 (Áudio & Freeplay)](architecture/adr-0012-audio-freeplay.md) · [Terraform](infra/terraform.md)
+- **English (US):** [`docs/en-US/README.md`](../en-US/README.md) · [Git Hooks](../en-US/guides/git-hooks.md) · [M0 Calibration](../en-US/benchmarks/m0-calibration.md) · [Synthesia Research](../en-US/research/synthesia/00-index.md) · [Grill 001](../en-US/planning/grill-001/00-summary.md) · [Grill 002](../en-US/planning/grill-002/00-summary.md) · [ADR 0012 (Audio & Freeplay)](../en-US/architecture/adr-0012-audio-freeplay.md) · [Terraform](../en-US/infra/terraform.md)
+- **繁體中文:** [`docs/zh-TW/README.md`](../zh-TW/README.md) · [ADR 0012（音訊與 Freeplay）](../zh-TW/architecture/adr-0012-audio-freeplay.md)
 
 ---
 

@@ -26,3 +26,4 @@
 
 ### IV. 已核准的決策與治理
 - 經 Maintainer 正式核准的決策存放於 [`.ai/adr/`](../../.ai/adr/0003-motor-musical-m0-r01.md)（唯一的營運記憶體，不以語言重複）。
+- **已發布架構與 ADR：** [音樂目錄契約（ADR 0010）](architecture/catalog-contract.md) · [即時音訊強健性與 Freeplay（ADR 0012 — GRILL 005）](architecture/adr-0012-audio-freeplay.md)
