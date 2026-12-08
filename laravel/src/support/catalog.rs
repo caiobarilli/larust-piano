@@ -51,3 +51,15 @@ pub fn has_valid_smf_header(bytes: &[u8]) -> bool {
 
     matches!(format, 0 | 1) && track_count > 0 && division > 0
 }
+
+pub fn matches_etag_header(header_value: Option<&str>, expected_etag: &str) -> bool {
+    let Some(raw) = header_value else {
+        return false;
+    };
+
+    raw.split(',').any(|candidate| {
+        let trimmed = candidate.trim();
+        let weak_match = trimmed.strip_prefix("W/") == Some(expected_etag);
+        trimmed == "*" || trimmed == expected_etag || weak_match
+    })
+}
