@@ -7,11 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+egui-wgpu = { version = "0.33.3", default-features = false }
+pollster = "0.3"
+wgpu = { version = "27", default-features = false }
 rp-core = { path = "../rp-core", version = "0.1.0" }
 rp-midi = { path = "../rp-midi", version = "0.1.0" }
 eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
 
 [features]
+default = ["wgpu-defaults"]
+wgpu-defaults = ["egui-wgpu/default"]
 # `midi` pulls the physical backend (midir/alsa/winmm) for the rp-freeplay bin;
 # the library itself stays headless with zero external deps active (ADR 0005 D5).
 midi = ["rp-midi/physical-midi"]

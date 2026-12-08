@@ -21,7 +21,7 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 13 | Spike M1 (`DEC-01` `egui`) + Auditoria `rustysynth` (`DEC-02`) | pendente | Após calibração física M0/R02 no Windows; abre execução M1 no WSL/OpenCode. |
 | 14 | EXEC 013 — Consolidação OhMyRust e governança | feito | PR #20 (`94d5c83`). OhMyRust 0.1.0 consolidado (`.ai/skills/ohmyrust/` + symlink), `.gitignore` += `*.tfstate*`, REQs MIDI/GM registrados; gate: fmt/clippy `--all-features`/19 testes PASS. Hotfix RustSec serde_json: PR #21 (`086c5ea`). |
 | 15 | EXEC 014 — Calibração física M0/R02 | feito | PR #22 (`750d6f9`). Timer p99 = 2.487 µs (60 s), captura 200 eventos/0 descartes, 56 NoteOn/56 NoteOff. |
-| 16 | EXEC 015 — M1/R03+R04: Free Play visual (`DEC-01` spike) | em curso | Branch `chore/exec-015-m1-freeplay-visual`. `rp-render` (geometria de teclado testável, 6 testes) + bin `rp-freeplay` (egui/eframe 0.33 wgpu, 88 teclas, etiquetas English `DEC-05`, MIDI real via `MidirBackend`); artefato Windows no CI. Validação visual/sonora pendente do Maintainer. |
+| 16 | EXEC 015 — M1/R03+R04: Free Play visual (`DEC-01` spike) | em curso | PR #23 (mergeado). `rp-render` (geometria testável, 6 testes) + `rp-freeplay` (egui/eframe 0.33 wgpu, 88 teclas, English `DEC-05`, MIDI real); MIDI validado fisicamente ("Using MIDI input: MPK Mini Mk II"). GUI falhou no Windows por backends wgpu ausentes (eframe `default-features=false` não propaga `wgpu/default`) — hotfix em `hotfix/m1-wgpu-backends`: dep direta `egui-wgpu` + feature `wgpu-defaults` (dx12/metal/vulkan) + smoke `--check-gpu` no CI. Aguarda novo artefato + validação visual do Maintainer. |
 
 ## Melhorias em aberto
 
