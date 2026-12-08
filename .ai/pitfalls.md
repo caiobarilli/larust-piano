@@ -8,8 +8,7 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
    - Causa: `laravel/src/testing.rs` chama `.refresh_database()` no boot dos testes (`tests/api.rs`, `tests/welcome.rs`), enquanto o servidor (`laravel serve`) não conecta ao banco quando `SESSION_DRIVER=memory`, `CACHE_STORE=memory` e `QUEUE_CONNECTION=sync`.
    - Mitigação: em `cargo test` local ou no CI, usar serviço/container efêmero `postgres:18-alpine` descartado após o teste — sem adicionar Postgres ao `compose.yaml`.
 
-2. **`docker.exe` no WSL trava se stdin ficar aberto em pipelines/subshells**
-   - Causa: sem integração nativa `/var/run/docker.sock` na distro Debian, chamadas a `docker.exe` via interop Windows podem aguardar stdin.
+2. **`docker.exe` no WSL trava se stdin ficar aberto em pipelines/subshells**   - Causa: sem integração nativa `/var/run/docker.sock` na distro Debian, chamadas a `docker.exe` via interop Windows podem aguardar stdin.
    - Mitigação: redirecionar `</dev/null` em chamadas não-interativas a `docker.exe` até ativar WSL Integration no Docker Desktop.
 
 3. **Zig `cc` wrapper e target triple `x86_64-unknown-linux-gnu`**
@@ -27,3 +26,20 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
 6. **`cargo-deny` em virtual workspace interno (`engine/`) com `wildcards = "deny"`**
    - Causa: membros internos sem `license` SPDX disparam `error[unlicensed]`; dependências internas `path = "..."` sem `version` explícita disparam `error[wildcard]`.
    - Mitigação: declarar `license = "MIT"` em `engine/Cargo.toml` (`[workspace.package]`) com `license.workspace = true` nos crates internos (mantendo `cargo-deny` rigoroso sem `[licenses.private] ignore = true`) e `version` explícita nas dependências internas por path.
+
+7. **`rustsec/audit-check` falha em push para `main` quando há warnings (unmaintained)**
+   - Causa: com o gráfico do `eframe` (M1), `cargo audit` passou a reportar 4 avisos
+     `unmaintained` (ttf-parser RUSTSEC-2026-0192; zbus_names/zvariant/zvariant_derive
+     RUSTSEC-2026-0370..0372, via `accesskit_unix`). Com findings, o action cria um
+     check run via Checks API; o token de `push` nesta org não tem `checks: write`
+     (`Resource not accessible by integration`) — em PRs o evento não exige isso.
+   - Mitigação: `permissions: {contents: read, checks: write}` apenas no job
+     `engine-security` (`app-ci.yml`). Avisos permanecem visíveis como anotações;
+     substituição do `ttf-parser` (→ `skrifa`) é pendência documentada na fila.
+
+8. **Job `Engine Physical MIDI (macos-latest)` cancelado com 0 steps (~15 min)**
+   - Causa: runner macOS travado na fase de provisionamento (2 ocorrências seguidas em
+     push para main, 07/12/2026, runs 47859666742 e 47886354450); nenhum step executa.
+     Flake de infraestrutura upstream, não relacionado ao código.
+   - Mitigação: "Re-run failed jobs" no run (ação do Maintainer); monitorar recorrência.
+     Alternativa de política (macOS não-bloqueante) exige decisão do Maintainer.
