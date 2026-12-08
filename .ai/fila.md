@@ -24,4 +24,27 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 16 | EXEC 015 — M1/R03+R04: Free Play visual (`DEC-01` spike) | feito | PRs #23/#25 mergeados (`280dc6f`). Validação física no Windows (08/12): janela abre, 88 teclas, `MIDI: MPK Mini Mk II | sounding: 2 | last: E4`, teclas acendem em tempo real (print do Maintainer), etiquetas C1–C8. Hotfix wgpu backends + smoke `--check-gpu` nos 3 SOs. M1 fecha; áudio e2e fica para M2/R06 (D10). |
 | 17 | EXEC 016 — M2/R05: contrato `SynthEngine` + ring SPSC (`ADR 0008`) | feito | PR #30 (`41b4284`). `rp-midi::spsc` (átomos puros, sem `unsafe`, 1M eventos 2 threads), `rp-synth` (`SynthEngine`, `NullSynth`, `recover_all`/`pump` D-R05.6). Handoff concluído do OpenCode para Étienne (pendências herdadas registradas no `ADR 0011`). |
 | 18 | GRILL 004 — Auditoria `rustysynth`/SF2 e `ADR 0011` | feito | `ADR 0011` aprovado (`Q1`–`Q7`, `R2-Q1`–`R2-Q4`), bancada física dual Windows (MPK 25 + CASIO `VID_07CF/PID_6803` 88 teclas) e plano R06 preparados (aguardando autorização). Dossiê público em `docs/` aguarda conclusão da i18n `zh-TW` (OpenCode). |
-| 19 | EXEC 017 — Internacionalização integral zh-TW | em curso | Branch `docs/i18n-zh-tw` (73e6c01, rebasada em origin/main). 35 docs `docs/zh-TW/` (espelho canônico fr), seletores em 104+2 arquivos, `check-docs-i18n.py` com 4 locales, READMEs atualizados. Tradução integral fiel (códigos/números/comandos preservados). Paridade OK: 35 docs/locale × 4, 0 links quebrados. Fecha a pendência "Dossiê público aguarda i18n" (linha 18). |
+
+## Melhorias em aberto
+| 19 | EXEC 017 — Internacionalização integral zh-TW | em curso | Branch `docs/i18n-zh-tw` (6a8a8d2 + merge de origin/main pós PR #33). 35 docs `docs/zh-TW/` (espelho canônico fr), seletores em 104+3 arquivos, `check-docs-i18n.py` com 4 locales, READMEs atualizados. Tradução integral fiel (códigos/números/comandos preservados). Paridade OK: 35 docs/locale × 4, 0 links quebrados. Fecha a pendência "Dossiê público aguarda i18n". |
+
+- `RAW_BOOL_PARAM` ×2 em `engine/crates/rp-core/src/state.rs:97,109` (audit OhMyRust, score 90/100) — corrigir em rodada própria, código intocado nesta EXEC.
+- Avisos `unmaintained` do RustSec no gráfico do `eframe` (ttf-parser → `skrifa`; zbus/zvariant/zbus_names/zvariant_derive → `zbus` 6.x): informational (exit 0), visíveis como anotações do check; plano de substituição exige decisão do Maintainer (impacta `default_fonts`/`accesskit` no M1).
+- Instalar `pkg-config` + `libasound2-dev` no WSL Debian para o clippy `--all-features` do `rp-midi` (alsa-sys) compilar. → **RESOLVIDO 07/12: instalados pelo Maintainer (pkg-config 1.8.1, ALSA 1.2.14); clippy/test --all-features PASS.**
+
+## Requisitos funcionais (REQ) — para planejamento posterior (não implementar agora)
+
+- **REQ 1 — Configuração e calibração MIDI (UI/Settings):** seleção/ativação do dispositivo, ajuste de
+  intensidade (velocity), detecção e redefinição de nota mínima/máxima, representação visual das teclas,
+  feedback MIDI em tempo real, suporte a 25/49/61/88 teclas. Já contemplado em parte pela GRILL 003:
+  zoom 88/faixa e presets 18–76/Custom adiado para Fase 2 (`DEC-05`); Key Lights (`D8`) Fase 2;
+  calibração de bancada M0/R02 é separada (bench, ADR 0005). Falta planejar: tela de Settings MIDI v1.
+- **REQ 2 — Instrumentos virtuais (GM):** 16 famílias / 128 programas, seleção e troca de timbre em
+  tempo real, reprodução por teclado físico e virtual, SoundFonts com licença verificada. Base já
+  aprovada: `DEC-02` (`rustysynth` atrás de `trait SynthEngine`), `DEC-03` (1 SF2 permissivo auditado),
+  M1 `ProgramChange` + Canal 9 GM, M2 Free Play sonoro. Falta planejar: UI de seleção de programas
+  e mapeamento GM 128 (M2/M3, `MidiOutputBackend` externo fica Fase 2).
+
+- Ativar integração nativa Docker Desktop ↔ WSL Debian (para uso de `docker` sem `.exe`).
+- Configurar proteção de branch (ruleset) na `main` com os 3 gates obrigatórios.
+- Avaliar instalação de `build-essential` e `gh` CLI no WSL Debian.

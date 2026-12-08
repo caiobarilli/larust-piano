@@ -4,7 +4,9 @@ use app::actions::catalog::{CatalogIntegrityError, CatalogManifest};
 use app::actions::catalog::{ManifestMidiAssetEntry, ManifestSongEntry};
 use app::actions::catalog::{load_manifest_file, validate_manifest, verify_midi_bytes};
 use app::models::{MidiAsset, Song};
+use app::routes::api::CATALOG_MIDI_RATE_LIMIT_PER_MIN;
 use app::support::sha256::sha256_hex;
+use laravel::rate_limit::TooManyAttempts;
 use laravel::testing::prelude::*;
 
 fn valid_synthetic_manifest() -> CatalogManifest {
@@ -153,4 +155,68 @@ fn verifies_synthetic_midi_bytes_integrity() {
         verify_midi_bytes(&valid_smf, &"0".repeat(64)),
         Err(CatalogIntegrityError::Sha256Mismatch { .. })
     ));
+}
+
+#[laravel::test]
+async fn manifest_supports_etag_and_if_none_match_304(app: Application) -> laravel::Result<()> {
+    let f1 = Song::factory().state(|s, _| s.slug("etag-piece"));
+    let song = f1.create().await?;
+    MidiAsset::factory()
+        .for_(MidiAsset::song, &song)
+        .primary()
+        .create()
+        .await?;
+
+    let first = app.get("/api/v1/catalog/manifest").await;
+    first
+        .assert_ok()
+        .assert_header_present("etag")
+        .assert_header_present("x-content-sha256")
+        .assert_header_present("x-ratelimit-limit");
+
+    let etag = first.header("etag").expect("etag header").to_string();
+
+    app.get("/api/v1/catalog/manifest")
+        .header("if-none-match", &etag)
+        .await
+        .assert_status(304)
+        .assert_header("etag", &etag);
+
+    let f2 = Song::factory().state(|s, _| s.slug("etag-piece-2"));
+    let second_song = f2.create().await?;
+    MidiAsset::factory()
+        .for_(MidiAsset::song, &second_song)
+        .primary()
+        .create()
+        .await?;
+
+    let req = app.get("/api/v1/catalog/manifest");
+    let refreshed = req.header("if-none-match", &etag).await;
+    refreshed.assert_ok().assert_json_path("count", 2);
+    assert_ne!(refreshed.header("etag"), Some(etag.as_str()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn catalog_midi_route_enforces_native_rate_limiting(app: Application) -> laravel::Result<()> {
+    for _ in 0..CATALOG_MIDI_RATE_LIMIT_PER_MIN {
+        app.get("/api/v1/catalog/songs/missing-piece/midi")
+            .await
+            .assert_not_found();
+    }
+
+    app.get("/api/v1/catalog/songs/missing-piece/midi")
+        .await
+        .assert_status(429)
+        .assert_header("x-ratelimit-remaining", "0")
+        .assert_error::<TooManyAttempts>();
+
+    app.travel(2.minutes());
+
+    app.get("/api/v1/catalog/songs/missing-piece/midi")
+        .await
+        .assert_not_found();
+
+    Ok(())
 }

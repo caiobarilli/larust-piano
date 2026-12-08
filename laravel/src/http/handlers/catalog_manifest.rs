@@ -3,7 +3,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::Song;
-use crate::support::catalog::{ALLOWED_LICENSES, is_allowed_license};
+use crate::support::catalog::{ALLOWED_LICENSES, is_allowed_license, matches_etag_header};
+use crate::support::sha256::sha256_hex;
 
 #[derive(Debug, Serialize)]
 pub struct CatalogManifestResponse {
@@ -29,7 +30,7 @@ pub struct CatalogManifestItem {
     pub updated_at: Timestamp,
 }
 
-pub async fn show() -> laravel::Result<Json<CatalogManifestResponse>> {
+pub async fn show(request: Request) -> laravel::Result<Response> {
     let songs = Song::query()
         .with(Song::midi_assets)
         .filter(Song::status.eq("published") & Song::published_at.is_not_null())
@@ -68,11 +69,34 @@ pub async fn show() -> laravel::Result<Json<CatalogManifestResponse>> {
         .collect();
 
     let count = items.len();
-
-    Ok(Json(CatalogManifestResponse {
+    let payload = CatalogManifestResponse {
         schema_version: 1,
         allowed_licenses: ALLOWED_LICENSES,
         count,
         songs: items,
-    }))
+    };
+
+    let body = serde_json::to_vec(&payload).map_err(laravel::Error::from)?;
+    let content_sha256 = sha256_hex(&body);
+    let etag = format!("\"{content_sha256}\"");
+    let cache_control = "public, max-age=300, must-revalidate".to_string();
+
+    if matches_etag_header(request.header("if-none-match"), &etag) {
+        return Ok(StatusCode::NOT_MODIFIED
+            .with_headers([
+                ("etag", etag),
+                ("x-content-sha256", content_sha256),
+                ("cache-control", cache_control),
+            ])
+            .into_response());
+    }
+
+    Ok(body
+        .with_headers([
+            ("content-type", "application/json".to_string()),
+            ("etag", etag),
+            ("x-content-sha256", content_sha256),
+            ("cache-control", cache_control),
+        ])
+        .into_response())
 }
