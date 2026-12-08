@@ -1,3 +1,4 @@
+mod catalog;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};

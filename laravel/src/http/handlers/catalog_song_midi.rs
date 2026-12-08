@@ -3,7 +3,8 @@ use laravel::storage::{self, NotFound};
 
 use crate::actions::catalog::verify_midi_bytes;
 use crate::models::{MidiAsset, Song};
-use crate::support::catalog::{is_allowed_license, is_safe_storage_key, is_valid_sha256_hex};
+use crate::support::catalog::{is_allowed_license, is_safe_storage_key};
+use crate::support::catalog::{is_valid_sha256_hex, matches_etag_header};
 
 pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let is_published = Song::status.eq("published") & Song::published_at.is_not_null();
@@ -25,7 +26,7 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
 
     let etag = format!("\"{}\"", asset.file_sha256);
     let fp_ver = asset.fingerprint_version.to_string();
-    if matches_etag(&request, &etag) {
+    if matches_etag_header(request.header("if-none-match"), &etag) {
         return Ok(StatusCode::NOT_MODIFIED
             .with_headers([
                 ("etag", etag),
@@ -61,16 +62,4 @@ pub async fn show(Params(slug): Params<String>, request: Request) -> laravel::Re
             ("cache-control", cache_control),
         ])
         .into_response())
-}
-
-fn matches_etag(request: &Request, expected_etag: &str) -> bool {
-    let Some(header_value) = request.header("if-none-match") else {
-        return false;
-    };
-
-    header_value.split(',').any(|candidate| {
-        let trimmed = candidate.trim();
-        let weak_match = trimmed.strip_prefix("W/") == Some(expected_etag);
-        trimmed == "*" || trimmed == expected_etag || weak_match
-    })
 }
