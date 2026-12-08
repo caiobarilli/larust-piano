@@ -20,6 +20,7 @@ Com base nas diretrizes `DEC-03` (ativos DP/CC0 validados por manifesto), `DEC-0
    - Chave dupla preservada (`file_sha256` único + `chart_fingerprint` indexado + `fingerprint_version`), sem antecipar o algoritmo de cálculo de `chart_fingerprint` (escopo coordenado com `engine/`).
    - Unicidade do ativo primário por música garantida simultaneamente no banco (`CREATE UNIQUE INDEX midi_assets_song_primary_unique ON midi_assets (song_id) WHERE is_primary = TRUE`, válido em PostgreSQL e SQLite) e em transação na ação `promote_primary_asset`.
    - Entrega de MIDI (`GET /api/v1/catalog/songs/{slug}/midi`) verifica integridade (cabeçalho SMF, teto defensivo de 1 MiB e SHA-256) antes de responder (*fail-closed*), emitindo `ETag`, `X-Content-SHA256`, `X-Chart-Fingerprint` e suporte a `If-None-Match` (`304`).
+   - **Adendo Criptográfico (Rodada 2):** A implementação própria de SHA-256 em `laravel/src/support/sha256.rs` foi substituída pela crate auditada **`sha2 = "0.11"`** (RustCrypto, resolvida em `0.11.3`, `MIT OR Apache-2.0`, já presente no `laravel/Cargo.lock` sem novas dependências transitivas), preservando as assinaturas públicas (`sha256_hex`, `sha256_bytes`), a codificação hexadecimal em `std` e os vetores NIST FIPS 180-4.
    - Endpoints existentes (`/up`, `/api/version`, `/`) preservados integralmente.
 
 ## Consequências
