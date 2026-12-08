@@ -6,6 +6,8 @@ pub enum CoreError {
     InvalidChannel(u8),
     InvalidNote(u8),
     InvalidVelocity(u8),
+    InvalidProgram(u8),
+    InvalidPitchBend(u16),
     InvalidController(u8),
     InvalidControlValue(u8),
     InvalidMidiMessageLength { expected: usize, actual: usize },
@@ -18,6 +20,10 @@ impl fmt::Display for CoreError {
             Self::InvalidChannel(v) => write!(f, "invalid MIDI channel {v}: expected 0..=15"),
             Self::InvalidNote(v) => write!(f, "invalid MIDI note {v}: expected 0..=127"),
             Self::InvalidVelocity(v) => write!(f, "invalid MIDI velocity {v}: expected 0..=127"),
+            Self::InvalidProgram(v) => write!(f, "invalid GM program {v}: expected 0..=127"),
+            Self::InvalidPitchBend(v) => {
+                write!(f, "invalid MIDI pitch bend {v}: expected 0..=16383")
+            }
             Self::InvalidController(v) => {
                 write!(f, "invalid MIDI controller {v}: expected 0..=127")
             }

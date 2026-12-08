@@ -206,7 +206,7 @@ mod tests {
 
         producer.ingest_raw_bytes(&[0xFE]); // Active Sensing (1 byte)
         producer.ingest_raw_bytes(&[0xF8]); // Timing Clock (1 byte)
-        producer.ingest_raw_bytes(&[0xC0, 1, 0]); // Program Change (unsupported in M0)
+        producer.ingest_raw_bytes(&[0xC0, 1, 0]); // Malformed 3-byte Program Change
         producer.ingest_raw_bytes(&[0x90, 200, 100]); // Out-of-range note
         producer.ingest_raw_bytes(&[0x90, 60, 80]); // Valid NoteOn
 

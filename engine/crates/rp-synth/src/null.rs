@@ -1,12 +1,12 @@
-//! `NullSynth` — headless no-op engine (ADR 0008, D-R05.4).
+//! `NullSynth` — headless no-op engine (`ADR 0008` D-R05.4, `ADR 0011`).
 //!
 //! Accepts every event and renders silence, keeping per-kind counters so the
 //! audio topology, the recovery protocol and the CI (3 SOs) can be exercised
 //! without a SoundFont or an audio device.
 
-use rp_core::{Channel, ControlValue, Note, Velocity};
+use rp_core::{Channel, ControlValue, Note, PitchBend, Program, Velocity};
 
-use crate::engine::SynthEngine;
+use crate::engine::{ReleaseMode, SynthEngine};
 
 /// No-op engine: deterministic silence with observable counters.
 #[derive(Debug)]
@@ -15,8 +15,12 @@ pub struct NullSynth {
     note_ons: u64,
     note_offs: u64,
     control_changes: u64,
+    program_changes: u64,
+    pitch_bends: u64,
+    note_off_alls: u64,
     rendered_frames: u64,
     resets: u64,
+    programs: [Program; 16],
 }
 
 impl NullSynth {
@@ -28,8 +32,12 @@ impl NullSynth {
             note_ons: 0,
             note_offs: 0,
             control_changes: 0,
+            program_changes: 0,
+            pitch_bends: 0,
+            note_off_alls: 0,
             rendered_frames: 0,
             resets: 0,
+            programs: [Program::ACOUSTIC_GRAND_PIANO; 16],
         }
     }
 
@@ -44,6 +52,26 @@ impl NullSynth {
             self.rendered_frames,
             self.resets,
         )
+    }
+
+    #[must_use]
+    pub const fn program_changes(&self) -> u64 {
+        self.program_changes
+    }
+
+    #[must_use]
+    pub const fn pitch_bends(&self) -> u64 {
+        self.pitch_bends
+    }
+
+    #[must_use]
+    pub const fn note_off_alls(&self) -> u64 {
+        self.note_off_alls
+    }
+
+    #[must_use]
+    pub const fn channel_program(&self, channel: Channel) -> Program {
+        self.programs[channel.as_usize()]
     }
 }
 
@@ -64,6 +92,19 @@ impl SynthEngine for NullSynth {
         self.control_changes += 1;
     }
 
+    fn program_change(&mut self, channel: Channel, program: Program) {
+        self.programs[channel.as_usize()] = program;
+        self.program_changes += 1;
+    }
+
+    fn pitch_bend(&mut self, _channel: Channel, _value: PitchBend) {
+        self.pitch_bends += 1;
+    }
+
+    fn note_off_all(&mut self, _mode: ReleaseMode) {
+        self.note_off_alls += 1;
+    }
+
     fn render(&mut self, out: &mut [f32], frames: usize) {
         debug_assert_eq!(
             out.len(),
@@ -77,6 +118,7 @@ impl SynthEngine for NullSynth {
     }
 
     fn reset(&mut self) {
+        self.programs = [Program::ACOUSTIC_GRAND_PIANO; 16];
         self.resets += 1;
     }
 }
@@ -97,7 +139,7 @@ mod tests {
     fn renders_exact_silence_and_counts_frames() {
         let mut synth = NullSynth::new(48_000);
         assert_eq!(synth.sample_rate(), 48_000);
-        let mut out = [1.5_f32; 8]; // non-zero on purpose
+        let mut out = [1.5_f32; 8];
         synth.render(&mut out, 4);
         assert!(out.iter().all(|s| *s == 0.0), "NullSynth renders silence");
         let (.., frames, _) = synth.counters();
@@ -111,12 +153,28 @@ mod tests {
         synth.note_on(channel(0), note(62), Velocity::new(64).expect("valid"));
         synth.note_off(channel(0), note(60));
         synth.control_change(channel(0), 64, ControlValue::new(127).expect("valid"));
+        synth.program_change(channel(0), Program::new(40).expect("valid"));
+        synth.pitch_bend(channel(0), PitchBend::CENTER);
+        synth.note_off_all(ReleaseMode::Natural);
+
         let (note_ons, note_offs, control_changes, _, _) = synth.counters();
         assert_eq!(note_ons, 2);
         assert_eq!(note_offs, 1);
         assert_eq!(control_changes, 1);
+        assert_eq!(synth.program_changes(), 1);
+        assert_eq!(synth.pitch_bends(), 1);
+        assert_eq!(synth.note_off_alls(), 1);
+        assert_eq!(
+            synth.channel_program(channel(0)),
+            Program::new(40).expect("valid")
+        );
+
         synth.reset();
         let (.., resets) = synth.counters();
         assert_eq!(resets, 1);
+        assert_eq!(
+            synth.channel_program(channel(0)),
+            Program::ACOUSTIC_GRAND_PIANO
+        );
     }
 }
