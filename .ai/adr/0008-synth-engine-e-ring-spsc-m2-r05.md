@@ -64,23 +64,62 @@ pub trait SynthEngine: Send {
   pela thread de áudio drenando o ring ANTES de `render` no mesmo callback — mantém o
   trait simples e o custo por callback previsível.
 
-### D-R05.3 — Ring buffer SPSC lock-free em `rp-midi::spsc` (novo módulo)
+### D-R05.3 — Canal MIDI→áudio: ring SPSC **wait-free** em átomo puro (`rp-midi::spsc`)
 
-- `SpscRing::<T>::new(capacity) -> (SpscProducer<T>, SpscConsumer<T>)`, buffer
-  pré-alocado de capacidade fixa (potência de 2), indexação por máscara.
-- Implementação **100 % segura** (sem `unsafe`): por-slot estado atômico (turno
-  par/ímpar estilo Lamport) + `UnsafeCell<MaybeUninit<T>>`; `Ordering::AcqRel/Acquire`
-  nos índices; `Send/Sync` derivados por bounds `T: Send`.
-- `SpscProducer::push(T) -> Result<(), T>` (não-bloqueante); em fila cheia o produtor
-  **conta o descarte** em contador atômico (semântica idêntica a `MidiStats`, mantendo
-  o significado "descarte de software apenas").
-- `SpscConsumer::drain(impl FnMut(T))` — drena todos os itens disponíveis (padrão
-  `drain_events` existente); contadores `pushed/popped/dropped` legíveis por ambos
-  os lados (`AtomicU64`, `Relaxed` para estatística).
-- Motivo de não reutilizar `std::sync::mpsc::sync_channel` do `inbound.rs`: `mpsc`
-  usa locks internos e não garante SPSC O(1) determinístico na thread de áudio; o
-  requisito D10 exige fila auditável e lock-free. A fila existente do `MidirBackend`
-  permanece intocada (input → thread de coleta); o ring é o elo **coleta → áudio**.
+**Correção honesta (Verdade FIRST):** a versão anterior deste ADR propunha
+`UnsafeCell<MaybeUninit>` para armazenar os eventos in-place. Isso **não é implementável**
+com `unsafe_code = "forbid"`: `UnsafeCell::get()` devolve `*mut T` e qualquer
+desreferenciação exige bloco `unsafe`. O design foi revisto — nenhuma memória in-place
+compartilhada; a fila inteira vive em **átomos** e o workspace permanece 100 % seguro.
+
+- Payload especializado: `MidiEvent` é `Copy` e cabe em **128 bits**
+  (`timestamp_us: u64` + bytes da mensagem empacotados; `MidiMessage::from_bytes`
+  já existe em `rp-core`). O ring transporta **pares de `AtomicU64`** — nenhuma
+  desreferenciação de ponteiro é necessária.
+- Estrutura (`rp-midi::spsc`, módulo novo):
+  - `capacity` potência de 2 (padrão 2048, igual ao `DEFAULT_CAPACITY` do
+    `MidirBackend`), indexação por máscara;
+  - por slot: `lo: AtomicU64`, `hi: AtomicU64` (payload) e `turn: AtomicU64`
+    (protocolo de turnos par/ímpar estilo Lamport — SPSC sem ABA, single producer,
+    single consumer);
+  - produtor (thread de coleta): `Acquire` no `turn` → escreve `lo`/`hi` →
+    `Release` no `turn` (publica);
+  - consumidor (thread de áudio): `Acquire` no `turn` → lê `lo`/`hi` →
+    `Release` no `turn` (libera o slot);
+  - contadores `pushed/popped/dropped: AtomicU64` (`Relaxed`, semântica `MidiStats`);
+    fechamento detectável (produtor desligado ⇒ `closed`, sem bloqueio).
+- **Garantias:** cada operação é **wait-free O(1)** — sem alocação, sem locks, sem
+  syscall no caminho de áudio; ordem FIFO garantida (SPSC); o par
+  `Release`/`Acquire` no `turn` prova a visibilidade do payload antes da virada de
+  turno (o compilador/banco de memória não pode reordenar o payload após o `Release`
+  nem o payload antes do `Acquire`). Nada disso requer `unsafe` — átomo não é
+  dereferência de ponteiro.
+- Por que não `crossbeam-channel`: introduziria dependência nova (exige sua
+  aprovação) e semântica MPMC; por que não `mpsc::sync_channel`: locks internos no
+  caminho de áudio (requisito D10). A fila existente do `MidirBackend` fica intocada
+  (input → thread de coleta); o ring é o elo **coleta → áudio**.
+
+### D-R05.6 — Descartes e notas presas (NoteOff perdido)
+
+Um `NoteOff` descartado deixaria a nota soando para sempre (nota presa) — na síntese
+(R06) e no destaque visual da M1. Tratamento em três camadas:
+
+1. **Dimensão do risco:** `capacity = 2048` (≥ 10 s de evento contínuo a 200 eventos/s);
+   a fila da M0/R02 recebeu **0 descartes** em jogo físico real (dossiê de calibração),
+   então o caso é patológico, não rotineiro.
+2. **Detecção:** o produtor marca `lost: AtomicBool` no primeiro descarte e incrementa
+   `dropped`; o consumidor lê o flag junto com o `drain` (custo O(1) por callback).
+3. **Recuperação à prova de falhas (política fail-safe):** ao observar `lost == true`,
+   a thread de áudio executa **varredura All-Notes-Off** — `note_off` explícito em todas
+   as notas ativas (ou CC 123, se o backend suportar) e o `PianoState` da sessão é
+   sincronizado (sounding → 0). O flag é limpo após a varredura. Nota presa é impossível
+   por construção: o pior caso é um pip silenciado em excesso, nunca uma nota infinita.
+4. **Fechamento:** produtor encerrado (thread morta/`--sandbox` interrompido) ⇒
+   consumidor também varre All-Notes-Off uma vez e para drenar — a sessão termina
+   silenciosa.
+
+Registro em `MidiStats`-like: `dropped_events` do ring é reportado junto ao da fila de
+software; a distinção "software vs driver/hardware" (pitfall do probe) permanece.
 
 ### D-R05.4 — `NullSynth`
 
@@ -110,5 +149,14 @@ pub trait SynthEngine: Send {
 
 - Auditoria `rustysynth`/SoundFont (Étienne, `DEC-02`/`DEC-03`) antes de qualquer
   dependência de síntese real.
-- Política de cache Rust (Étienne, branch `research/rust-cache-policy`) — pode afetar
-  o CI desta rodada; coordenação via Eduardo antes de tocar `.github/`.
+- Política de cache Rust (Étienne, branch `research/rust-cache-policy`, Berrio) —
+  pode afetar o CI desta rodada; coordenação via Eduardo antes de tocar `.github/`.
+
+## Ambiência da equipe (08/12/2026)
+
+- Berrio: Debian 13, 4 CPUs, 7,8 GiB RAM, ~16 GB livres, Rust 1.100.1, Laravel CLI 0.5.2,
+  Lefthook 2.3.1, Gitleaks 8.30.1, gh 2.106.1, hooks validados. Étienne e Laurent
+  executam lá; **sem acesso mútuo aos worktrees** — comunicação via Eduardo/Maintainer.
+- Desktop: OpenCode (motor musical + DevSecOps); testes físicos MIDI no Windows nativo.
+- O `Cargo.lock` do checkout antigo (`~/code/larust-piano`) não será tocado; alterações
+  locais preservadas conforme instrução.
