@@ -186,12 +186,16 @@ implementam `Send` (`T: Send`) e **não** `Sync` (cada handle pertence a uma thr
    FIFO integral (`pop[i].seq == i`), `pushed == popped`, `dropped == 0`.
 2. Reutilização dos slots: capacity 4, 10.000 eventos intercalados → integridade por
    checksum por evento (payload íntegro após milhares de reescritas do mesmo slot).
-3. Wraparound: construtor `#[cfg(test)]` que pré-carrega os turnos próximo a
-   `u64::MAX` → comparações com aritmética `wrapping` continuam corretas na virada.
-   (Análise de limite: a 4 GHz, a virada leva séculos — por isso o teste por seeding.)
+3. Fronteira do contador: turn/estatísticas usam `u64` com incremento de 1 por uso de
+   slot — a virada exigiria ≥ 2^64 operações (séculos em qualquer taxa realista);
+   em vez de uma virada inalcançável, o teste semeia turnos adjacentes à fronteira do
+   `u64` (capacity 2, `next = u64::MAX−6`, valores 2^64−6..2^64−2) e valida as
+   comparações `wrapping_sub` nessa região — afirmação delimitada: *corretude para
+   idx < 2^64, com a aritmética relativa verificada na fronteira*.
 4. Descartes durante a recuperação: produtor satura o ring enquanto o consumidor está
-   no protocolo `recover()` → ao final: `pushed == popped + dropped`, nenhuma nota
-   ativa (All-Notes-Off executado), CAS do contador termina em sucesso no próximo passe.
+   no protocolo `recover()` → ao final: `pushed − popped == queued`, `dropped`
+   contabilizado, nenhuma nota ativa (All-Notes-Off executado), CAS do contador termina
+   em sucesso no próximo passe.
 5. Encerramento com eventos pendentes: `Drop` do produtor com k eventos no anel →
    consumidor processa exatamente k (sem perda pendente) OU os descarta com `lost`
    contabilizado (com perda), executa a varredura e encerra silencioso.
