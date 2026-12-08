@@ -57,3 +57,19 @@ pre-push:
     - name: docs-i18n-push
       glob: "{docs/**,README.md,infra/terraform/README.md,scripts/check-docs-i18n.py}"
       run: python3 scripts/check-docs-i18n.py
+
+    - name: rust-cache-advisory
+      run: >-
+        PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+        sh -c '
+          if command -v python3 >/dev/null 2>&1 && python3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+            python3 scripts/check-rust-cache.py
+          elif command -v py >/dev/null 2>&1 && py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+            py -3 scripts/check-rust-cache.py
+          elif command -v python >/dev/null 2>&1 && python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+            python scripts/check-rust-cache.py
+          else
+            echo "[rust-cache] INDISPONIVEL: Python 3.9+ nao encontrado no PATH (alerta ignorado; push nao bloqueado)."
+          fi
+          exit 0
+        '

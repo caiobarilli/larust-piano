@@ -70,13 +70,30 @@ Nenhum comando reescreve arquivos no disco automaticamente: as verificações de
 | `ai-governance` | `.ai/**`, `.agents/**`, `scripts/check-ai-governance.sh` | `scripts/check-ai-governance.sh --staged` |
 | `docs-i18n` | `docs/**`, `README.md`, `infra/terraform/README.md`, `scripts/check-docs-i18n.py` | `python3 scripts/check-docs-i18n.py` |
 
-### `pre-push` (seletivo por área modificada)
+### `pre-push` (seletivo por área modificada + vigilância de cache Rust)
 
 - `engine/**`: `cargo clippy --workspace --all-targets --locked -- -D warnings` + `cargo test --workspace --locked`
 - `laravel/{Cargo.toml,Cargo.lock,src/**,tests/**}`: `cargo clippy --all-targets --locked -- -D warnings`
 - `laravel/{package.json,package-lock.json,tsconfig.json,resources/**}`: `npm --prefix laravel run types:check`
 - `infra/terraform/**/*.tf`: `terraform -chdir=infra/terraform fmt -check -recursive`
 - `.ai/**` e `docs/**`: `scripts/check-ai-governance.sh` e `python3 scripts/check-docs-i18n.py`
+- **Sempre (`rust-cache-advisory`, `ADR 0009`):** `scripts/check-rust-cache.py` — alerta informativo e **não bloqueante** (`exit 0` garantido, mesmo em caso de erro interno ou ausência de Python 3) quando os artefatos compilados do worktree atual ultrapassam **`600 MB` decimais SI (`600.000.000` bytes)**.
+
+---
+
+## Política de cache Rust (`ADR 0009`)
+
+- **Estritamente não destrutivo:** nenhum hook, script do repositório ou agente de IA remove caches ou artefatos automaticamente.
+- **Resolução efetiva:** `cargo metadata --no-deps --offline --format-version 1` resolve `target_directory` e `build_directory` do worktree atual (com fallback explícito `PARCIAL` caso indisponível).
+- **Visão acumulada local com isolamento:** `git worktree list --porcelain` soma exclusivamente os diretórios `<worktree>/{engine,laravel}/target` de worktrees irmãos na mesma máquina, sem jamais ler código-fonte, `.env`, `.cargo/config.local.toml` ou credenciais alheias. `CARGO_HOME/{registry,git}` e o espaço livre do disco são exibidos separadamente como contexto da máquina.
+- **Segurança de links e estados explícitos:** symlinks POSIX e junctions/reparse points NTFS (Windows) jamais são seguidos para fora do escopo autorizado; hardlinks e raízes sobrepostas são deduplicados; toda medição é classificada como `COMPLETA`, `PARCIAL` (`>=`) ou `INDISPONIVEL`.
+- **Manutenção manual segura (preservando cache incremental útil):**
+  - Inspecionar sem apagar: `cargo clean --dry-run` ou `python3 scripts/check-rust-cache.py --verbose`
+  - Remover perfis pesados preservando `debug/` e `incremental/`: `cargo clean --release` · `cargo clean --doc`
+  - Limpar apenas os crates internos preservando dependências compiladas: `cargo clean --workspace` · `cargo clean -p <crate>`
+  - Limpeza completa manual apenas quando necessário: `cargo clean` (evitar caso um `build-dir` externo ainda esteja compartilhado entre worktrees)
+- **Distinção frente ao GC nativo do Cargo `>= 1.88`:** o binário `cargo` realiza garbage collection nativo apenas sobre o cache global `$CARGO_HOME/{registry,git}` (configurável pelo usuário via `cache.auto-clean-frequency`), independentemente da nossa proibição de limpeza automática por hooks, scripts e agentes.
+- **Compatibilidade multi-SO (Windows, Linux, macOS):** implementado em Python 3 stdlib (zero dependências externas) com seleção de interpretador `python3` / `py -3` / `python` no `lefthook.yml`. Validado empiricamente em Linux (Debian 13) e coberto por 16 testes sintéticos (`python3 scripts/test_check_rust_cache.py`) simulando Linux, macOS e Windows (junctions NTFS, unidades distintas, `CARGO_HOME`).
 
 ### O que permanece exclusivamente no GitHub Actions
 
