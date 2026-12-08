@@ -86,8 +86,10 @@ compartilhada; a fila inteira vive em **átomos** e o workspace permanece 100 % 
     `Release` no `turn` (publica);
   - consumidor (thread de áudio): `Acquire` no `turn` → lê `lo`/`hi` →
     `Release` no `turn` (libera o slot);
-  - contadores `pushed/popped/dropped: AtomicU64` (`Relaxed`, semântica `MidiStats`);
-    fechamento detectável (produtor desligado ⇒ `closed`, sem bloqueio).
+  - contadores `pushed/popped/dropped: AtomicU64` e contador de perda
+    `lost: AtomicU64` (`Relaxed` para estatística; ver D-R05.6 para o protocolo
+    atômico de limpeza); fechamento detectável (`closed`, setado por `Drop` do
+    produtor com `Release`, sem bloqueio).
 - **Garantias:** cada operação é **wait-free O(1)** — sem alocação, sem locks, sem
   syscall no caminho de áudio; ordem FIFO garantida (SPSC); o par
   `Release`/`Acquire` no `turn` prova a visibilidade do payload antes da virada de
@@ -99,27 +101,102 @@ compartilhada; a fila inteira vive em **átomos** e o workspace permanece 100 % 
   caminho de áudio (requisito D10). A fila existente do `MidirBackend` fica intocada
   (input → thread de coleta); o ring é o elo **coleta → áudio**.
 
-### D-R05.6 — Descartes e notas presas (NoteOff perdido)
+### D-R05.6 — Descartes, recuperação determinística e notas presas
 
 Um `NoteOff` descartado deixaria a nota soando para sempre (nota presa) — na síntese
-(R06) e no destaque visual da M1. Tratamento em três camadas:
+(R06) e no destaque visual da M1. Protocolo em três camadas:
 
-1. **Dimensão do risco:** `capacity = 2048` (≥ 10 s de evento contínuo a 200 eventos/s);
-   a fila da M0/R02 recebeu **0 descartes** em jogo físico real (dossiê de calibração),
-   então o caso é patológico, não rotineiro.
-2. **Detecção:** o produtor marca `lost: AtomicBool` no primeiro descarte e incrementa
-   `dropped`; o consumidor lê o flag junto com o `drain` (custo O(1) por callback).
-3. **Recuperação à prova de falhas (política fail-safe):** ao observar `lost == true`,
-   a thread de áudio executa **varredura All-Notes-Off** — `note_off` explícito em todas
-   as notas ativas (ou CC 123, se o backend suportar) e o `PianoState` da sessão é
-   sincronizado (sounding → 0). O flag é limpo após a varredura. Nota presa é impossível
-   por construção: o pior caso é um pip silenciado em excesso, nunca uma nota infinita.
-4. **Fechamento:** produtor encerrado (thread morta/`--sandbox` interrompido) ⇒
-   consumidor também varre All-Notes-Off uma vez e para drenar — a sessão termina
-   silenciosa.
+**Dimensão do risco:** `capacity = 2048` (≥ 10 s de evento contínuo a 200 eventos/s);
+a M0/R02 mediu **0 descartes** em jogo físico real (dossiê de calibração) — o caso é
+patológico, não rotineiro.
 
-Registro em `MidiStats`-like: `dropped_events` do ring é reportado junto ao da fila de
-software; a distinção "software vs driver/hardware" (pitfall do probe) permanece.
+**Sinalização (ponto 1 do Maintainer — recuperação concorrente):** o flag binário
+`lost` é substituído por um **contador de perda** `lost: AtomicU64`, incrementado pelo
+produtor (`fetch_add`, 1 por descarte) e **nunca** zerado pelo produtor. O consumidor
+nunca sobrescreve cegamente: só limpa com `compare_exchange(current → 0)`. Assim, um
+descarte ocorrido durante a recuperação **não pode ser apagado**: o CAS falha (o
+contador mudou) e a recuperação recomeça. Protocolo do consumidor:
+
+```text
+loop {
+    v   = lost.load(Acquire);
+    if v == 0 { break; }                        // sem perda pendente
+    recover();                                   // ver protocolo abaixo
+    if lost.compare_exchange(v, 0, AcqRel, Acquire).is_ok() { break; }
+}                                                // CAS falhou ⇒ novo descarte ⇒ novo passe
+```
+
+Progresso: cada novo passe só ocorre se o produtor sinalizou mais perdas; em ausência
+de descartes contínuos o laço termina no primeiro passe. Com descartes contínuos
+(sobrecarga sustentada), a recuperação se repete por callback — custo limitado e
+constante (abaixo), nunca bloqueante.
+
+**Protocolo `recover()` (ponto 2 — determinístico, na ordem exata):**
+1. `drain-and-discard`: esvaziar o ring descartando TODO evento pendente — eventos
+   antigos enfileirados reativariam notas após a recuperação; durante a recuperação
+   o consumidor aceita apenas o estado limpo (ponto de reset musical).
+2. Pedais: `control_change(CC64 = 0)` e `control_change(CC66 = 0)` — sustain e
+   sostenuto **antes** das notas, pois CC123 não silencia vozes sob sustain (o
+   envelope continua na fila do sintetizador).
+3. Todas as 128 notas: `note_off` explícito por nota (mais determinístico que CC123).
+4. `engine.reset()` — derruba qualquer voz restante independentemente de pedal
+   (silêncio comprovado, não depende do comportamento de CC123 do backend).
+5. `PianoState` da sessão é **recriado** (`PianoState::new()`) — nenhuma nota presa
+   no destaque visual; nenhuma mudança no `rp-core` é necessária.
+6. Eventos novos chegados DURANTE a recuperação: ficam no ring e são processados
+   normalmente no primeiro passe após o CAS bem-sucedido (nada se perde além dos
+   descartes já contabilizados).
+
+**Encerramento do produtor (combinado com perda):**
+- `closed` (setado por `Drop` do produtor, `Release`):
+  - sem perda pendente: drenar **processando** todos os eventos restantes (são reais,
+    não perdidos), então varredura de notas + `reset` — encerra em silêncio;
+  - com perda pendente: o protocolo do contador manda — descartar o pendente,
+    `recover()`, encerrar em silêncio.
+
+**Tempo real:** a varredura custa ≤ 130 chamadas de engine + drenagem ≤ `capacity`
+eventos (pior caso O(2048), uma vez por recuperação) — **limitada e constante**,
+alocação zero. É o único caminho que excede O(frames), raro e documentado.
+
+### D-R05.7 — Garantias da API do SPSC (ponto 3 do Maintainer)
+
+**Exclusividade por construção:** `SpscRing::new(capacity) -> (SpscProducer<T>,
+SpscConsumer<T>)`. Os handles não implementam `Clone`/`Copy`; não há getter/campo
+público do anel; o tipo `SpscRing` fica privado ao módulo. Não existe segunda via de
+`&mut`/envio — o compilador garante 1 produtor e 1 consumidor. `Producer`/`Consumer`
+implementam `Send` (`T: Send`) e **não** `Sync` (cada handle pertence a uma thread).
+
+**Prova de ordenação (cadeias happens-before, sem `unsafe`):**
+- S1 (publicação): escritas do payload (`lo`, `hi`, Relaxed) → `turn.store(turn+1,
+  Release)` → *synchronizes-with* → `turn.load(Acquire)` do consumidor → leituras do
+  payload. Logo o payload é integralmente visível antes do consumo.
+- S2 (liberação): leituras do consumidor → `turn.store(turn+1, Release)` →
+  *synchronizes-with* → `turn.load(Acquire)` do produtor → sobrescritas do payload.
+  Logo o produtor jamais sobrescreve um slot em leitura.
+- Turnos ímpares = slot ocupado; pares = livre; comparação por valor absoluto do
+  contador (u64) — sem ABA (1P/1C).
+- Afirmação delimitada: **produtor wait-free O(1)** (uma tentativa: empurra ou
+  descarta; nunca gira/espera); **consumidor wait-free O(min(disponível, capacity))**
+  — passos limitados por constante, independentes do progresso/agendamento da outra
+  thread; nenhuma operação bloqueia ou gira. "Lock-free" segue como consequência do
+  wait-free (progresso do sistema garantido).
+
+**Critérios de teste (todos headless, `#[cfg(test)]` + integração):**
+1. Concorrência real: 2 threads, 1.000.000 eventos com sequência embutida no payload →
+   FIFO integral (`pop[i].seq == i`), `pushed == popped`, `dropped == 0`.
+2. Reutilização dos slots: capacity 4, 10.000 eventos intercalados → integridade por
+   checksum por evento (payload íntegro após milhares de reescritas do mesmo slot).
+3. Wraparound: construtor `#[cfg(test)]` que pré-carrega os turnos próximo a
+   `u64::MAX` → comparações com aritmética `wrapping` continuam corretas na virada.
+   (Análise de limite: a 4 GHz, a virada leva séculos — por isso o teste por seeding.)
+4. Descartes durante a recuperação: produtor satura o ring enquanto o consumidor está
+   no protocolo `recover()` → ao final: `pushed == popped + dropped`, nenhuma nota
+   ativa (All-Notes-Off executado), CAS do contador termina em sucesso no próximo passe.
+5. Encerramento com eventos pendentes: `Drop` do produtor com k eventos no anel →
+   consumidor processa exatamente k (sem perda pendente) OU os descarta com `lost`
+   contabilizado (com perda), executa a varredura e encerra silencioso.
+6. `unsafe_code = "forbid"`: `cargo clippy`/`cargo build` falham se qualquer `unsafe`
+   aparecer (lint de workspace); o módulo não contém blocos `unsafe`.
 
 ### D-R05.4 — `NullSynth`
 
