@@ -12,5 +12,13 @@ fn database(env: &Env) -> Database {
         )
         .apply_env(env);
 
+    let sqlite_url = concat!(
+        "sqlite://storage/app/database.sqlite",
+        "?mode=rwc&journal_mode=wal&synchronous=normal",
+    );
+    database
+        .add_connection("sqlite", ConnectionConfig::new(sqlite_url))
+        .apply_env(env);
+
     database
 }
