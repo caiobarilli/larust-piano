@@ -43,3 +43,11 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
      Flake de infraestrutura upstream, não relacionado ao código.
    - Mitigação: "Re-run failed jobs" no run (ação do Maintainer); monitorar recorrência.
      Alternativa de política (macOS não-bloqueante) exige decisão do Maintainer.
+
+9. **`eframe` com `default-features = false` compila sem backends gráficos**
+   - Causa: o feature `wgpu` do eframe ativa `egui-wgpu` sem `egui-wgpu/default`
+     (`wgpu/default`), então nenhum backend (dx12/metal/vulkan/gl) é compilado — a
+     janela compila e entra em pânico só no runtime (`Instance::new`).
+   - Mitigação: dependência direta `egui-wgpu` (default-features=false) + feature
+     própria encaminhando `egui-wgpu/default` nos features default do crate; smoke
+     `--check-gpu` (Instance + enumerate_adapters) nos 3 SOs do CI (app-ci.yml).
