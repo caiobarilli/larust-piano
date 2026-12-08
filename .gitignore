@@ -1,6 +1,9 @@
 # Reference materials (never versioned)
 _ref/
 
+# Rust build artifacts (defense in depth; never versioned — ADR 0009)
+target/
+
 # Terraform state and backups (never versioned)
 *.tfstate
 *.tfstate.*
