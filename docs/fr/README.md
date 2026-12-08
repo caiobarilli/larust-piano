@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../pt-BR/README.md) · [English (US)](../en-US/README.md)
+> **Langue :** **Français** · [Português (BR)](../pt-BR/README.md) · [English (US)](../en-US/README.md) · [繁體中文](../zh-TW/README.md)
 
 # Documentation officielle — La Rust Piano (Français)
 

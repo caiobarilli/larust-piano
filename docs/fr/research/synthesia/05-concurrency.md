@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/05-concurrency.md) · [English (US)](../../../en-US/research/synthesia/05-concurrency.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/05-concurrency.md) · [English (US)](../../../en-US/research/synthesia/05-concurrency.md) · [繁體中文](../../../zh-TW/research/synthesia/05-concurrency.md)
 
 # RECON 008 — Concurrence et performances de Synthesia 10.9
 

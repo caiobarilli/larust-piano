@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/03-dependency-matrix.md) · [English (US)](../../../en-US/planning/grill-002/03-dependency-matrix.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/planning/grill-002/03-dependency-matrix.md) · [English (US)](../../../en-US/planning/grill-002/03-dependency-matrix.md) · [繁體中文](../../../zh-TW/planning/grill-002/03-dependency-matrix.md)
 
 # GRILL 002 — Matrice de dépendances (vérification officielle 04/12/2026)
 

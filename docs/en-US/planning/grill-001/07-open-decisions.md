@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-001/07-open-decisions.md) · [Português (BR)](../../../pt-BR/planning/grill-001/07-open-decisions.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-001/07-open-decisions.md) · [Português (BR)](../../../pt-BR/planning/grill-001/07-open-decisions.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-001/07-open-decisions.md)
 
 # GRILL 001 — Open Decisions (for the Maintainer)
 

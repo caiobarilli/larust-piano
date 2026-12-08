@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-001/05-performance.md) · [Português (BR)](../../../pt-BR/planning/grill-001/05-performance.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-001/05-performance.md) · [Português (BR)](../../../pt-BR/planning/grill-001/05-performance.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-001/05-performance.md)
 
 # GRILL 001 — Performance Engineer (proposals + post-critique revision)
 

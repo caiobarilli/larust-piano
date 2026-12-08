@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-003/00-dossier.md) · [Português (BR)](../../../pt-BR/planning/grill-003/00-dossier.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-003/00-dossier.md) · [Português (BR)](../../../pt-BR/planning/grill-003/00-dossier.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-003/00-dossier.md)
 
 # GRILL 003 — Consolidated Dossier (Musical Experience and Functional Architecture)
 

@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../pt-BR/benchmarks/m0-calibration.md) · [English (US)](../../en-US/benchmarks/m0-calibration.md)
+> **Langue :** **Français** · [Português (BR)](../../pt-BR/benchmarks/m0-calibration.md) · [English (US)](../../en-US/benchmarks/m0-calibration.md) · [繁體中文](../../zh-TW/benchmarks/m0-calibration.md)
 
 # Banc de calibration M0/R02 — Entrée MIDI physique et horloge
 

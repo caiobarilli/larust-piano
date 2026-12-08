@@ -26,6 +26,7 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 18 | GRILL 004 — Auditoria `rustysynth`/SF2 e `ADR 0011` | feito | `ADR 0011` aprovado (`Q1`–`Q7`, `R2-Q1`–`R2-Q4`), bancada física dual Windows (MPK 25 + CASIO `VID_07CF/PID_6803` 88 teclas) e plano R06 preparados (aguardando autorização). Dossiê público em `docs/` aguarda conclusão da i18n `zh-TW` (OpenCode). |
 
 ## Melhorias em aberto
+| 19 | EXEC 017 — Internacionalização integral zh-TW | em curso | Branch `docs/i18n-zh-tw` (6a8a8d2 + merge de origin/main pós PR #33). 35 docs `docs/zh-TW/` (espelho canônico fr), seletores em 104+3 arquivos, `check-docs-i18n.py` com 4 locales, READMEs atualizados. Tradução integral fiel (códigos/números/comandos preservados). Paridade OK: 35 docs/locale × 4, 0 links quebrados. Fecha a pendência "Dossiê público aguarda i18n". |
 
 - `RAW_BOOL_PARAM` ×2 em `engine/crates/rp-core/src/state.rs:97,109` (audit OhMyRust, score 90/100) — corrigir em rodada própria, código intocado nesta EXEC.
 - Avisos `unmaintained` do RustSec no gráfico do `eframe` (ttf-parser → `skrifa`; zbus/zvariant/zbus_names/zvariant_derive → `zbus` 6.x): informational (exit 0), visíveis como anotações do check; plano de substituição exige decisão do Maintainer (impacta `default_fonts`/`accesskit` no M1).

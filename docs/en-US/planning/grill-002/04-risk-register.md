@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-002/04-risk-register.md) · [Português (BR)](../../../pt-BR/planning/grill-002/04-risk-register.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-002/04-risk-register.md) · [Português (BR)](../../../pt-BR/planning/grill-002/04-risk-register.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-002/04-risk-register.md)
 
 # GRILL 002 — Risk Register
 

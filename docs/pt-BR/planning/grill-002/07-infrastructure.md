@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-002/07-infrastructure.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/07-infrastructure.md)
+> **Idioma:** [Français](../../../fr/planning/grill-002/07-infrastructure.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/07-infrastructure.md) · [繁體中文](../../../zh-TW/planning/grill-002/07-infrastructure.md)
 
 # GRILL 002 — Infraestrutura e CI/CD (Terraform, pipelines independentes)
 

@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-002/06-benchmark-strategy.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/06-benchmark-strategy.md)
+> **Idioma:** [Français](../../../fr/planning/grill-002/06-benchmark-strategy.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-002/06-benchmark-strategy.md) · [繁體中文](../../../zh-TW/planning/grill-002/06-benchmark-strategy.md)
 
 # GRILL 002 — Estratégia de benchmarks (D5, D10, D13)
 

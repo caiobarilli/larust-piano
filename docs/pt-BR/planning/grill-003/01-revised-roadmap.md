@@ -1,4 +1,4 @@
-> **Idioma:** [Français](../../../fr/planning/grill-003/01-revised-roadmap.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-003/01-revised-roadmap.md)
+> **Idioma:** [Français](../../../fr/planning/grill-003/01-revised-roadmap.md) · **Português (BR)** · [English (US)](../../../en-US/planning/grill-003/01-revised-roadmap.md) · [繁體中文](../../../zh-TW/planning/grill-003/01-revised-roadmap.md)
 
 # GRILL 003 — Roadmap Revisado M0–M5 e Escopo da Fase 2
 

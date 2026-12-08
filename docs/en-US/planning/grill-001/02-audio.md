@@ -1,4 +1,4 @@
-> **Language:** [Français](../../../fr/planning/grill-001/02-audio.md) · [Português (BR)](../../../pt-BR/planning/grill-001/02-audio.md) · **English (US)**
+> **Language:** [Français](../../../fr/planning/grill-001/02-audio.md) · [Português (BR)](../../../pt-BR/planning/grill-001/02-audio.md) · **English (US)** · [繁體中文](../../../zh-TW/planning/grill-001/02-audio.md)
 
 # GRILL 001 — Audio Engineer (proposals)
 

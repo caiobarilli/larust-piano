@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../docs/pt-BR/infra/terraform.md) · [English (US)](../../docs/en-US/infra/terraform.md)
+> **Langue :** **Français** · [Português (BR)](../../docs/pt-BR/infra/terraform.md) · [English (US)](../../docs/en-US/infra/terraform.md) · [繁體中文](../../docs/zh-TW/README.md)
 
 # Infrastructure — La Rust Piano (Terraform)
 

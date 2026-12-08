@@ -1,4 +1,4 @@
-> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/08-deep-analysis-recon009.md) · [English (US)](../../../en-US/research/synthesia/08-deep-analysis-recon009.md)
+> **Langue :** **Français** · [Português (BR)](../../../pt-BR/research/synthesia/08-deep-analysis-recon009.md) · [English (US)](../../../en-US/research/synthesia/08-deep-analysis-recon009.md) · [繁體中文](../../../zh-TW/research/synthesia/08-deep-analysis-recon009.md)
 
 # RECON 009 — Analyse approfondie (Ghidra 12.2, décompilation ciblée conceptuelle)
 
