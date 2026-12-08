@@ -1,0 +1,14 @@
+[package]
+name = "rp-synth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rp-core = { path = "../rp-core", version = "0.1.0" }
+rp-midi = { path = "../rp-midi", version = "0.1.0" }
+
+[lints]
+workspace = true
