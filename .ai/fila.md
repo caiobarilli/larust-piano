@@ -23,10 +23,15 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 15 | EXEC 014 — Calibração física M0/R02 | feito | PR #22 (`750d6f9`). Timer p99 = 2.487 µs (60 s), captura 200 eventos/0 descartes, 56 NoteOn/56 NoteOff. |
 | 16 | EXEC 015 — M1/R03+R04: Free Play visual (`DEC-01` spike) | feito | PRs #23/#25 mergeados (`280dc6f`). Validação física no Windows (08/12): janela abre, 88 teclas, `MIDI: MPK Mini Mk II | sounding: 2 | last: E4`, teclas acendem em tempo real (print do Maintainer), etiquetas C1–C8. Hotfix wgpu backends + smoke `--check-gpu` nos 3 SOs. M1 fecha; áudio e2e fica para M2/R06 (D10). |
 | 17 | EXEC 016 — M2/R05: contrato `SynthEngine` + ring SPSC (`ADR 0008`) | feito | PR #30 (`41b4284`). `rp-midi::spsc` (átomos puros, sem `unsafe`, 1M eventos 2 threads), `rp-synth` (`SynthEngine`, `NullSynth`, `recover_all`/`pump` D-R05.6). Handoff concluído do OpenCode para Étienne (pendências herdadas registradas no `ADR 0011`). |
-| 18 | GRILL 004 — Auditoria `rustysynth`/SF2 e `ADR 0011` | feito | `ADR 0011` aprovado (`Q1`–`Q7`, `R2-Q1`–`R2-Q4`), bancada física dual Windows (MPK 25 + CASIO `VID_07CF/PID_6803` 88 teclas) e plano R06 preparados (aguardando autorização). Dossiê público em `docs/` aguarda conclusão da i18n `zh-TW` (OpenCode). |
+| 18 | GRILL 004 — Auditoria `rustysynth`/SF2 e `ADR 0011` | feito | `ADR 0011` aprovado (`Q1`–`Q7`, `R2-Q1`–`R2-Q4`), bancada física dual Windows (MPK 25 + CASIO `VID_07CF/PID_6803` 88 teclas) e plano R06 preparados. |
+| 19 | EXEC 017 — Internacionalização integral zh-TW | feito | PRs #34/#35 mergeados (`b4c1980`). 4 locales (`fr`, `pt-BR`, `en-US`, `zh-TW`), `check-docs-i18n.py` verde. |
+| 20 | M2/R06 — Motor `rustysynth`, SF2 defensivo, `AudioOutput` e Freeplay | feito | PR #36 mergeado (`ff77250`). Validação prática no Windows (AKAI MPK Mini + MuseScore General SF2) abriu o GRILL 005. |
+| 21 | GRILL 005 — Robustez do motor de áudio e Freeplay (`ADR 0012`) | feito | Dossiê `dsp-for-vibecoders` + 2 rodadas Hydrogen (`Fourier` e `Pascal`); `ADR 0012` aprovado em 4 incrementos sequenciais (cada um sob autorização individual). |
+| 22 | Governança documental e i18n diferida (`ADR 0013`) | feito | ADRs operacionais em `fr` dentro de `.ai/adr/`; `README.md` e `.ai/fila.md` atualizados; tradução pública diferida para consolidação final sem desativar checks. |
 
 ## Melhorias em aberto
-| 19 | EXEC 017 — Internacionalização integral zh-TW | em curso | Branch `docs/i18n-zh-tw` (6a8a8d2 + merge de origin/main pós PR #33). 35 docs `docs/zh-TW/` (espelho canônico fr), seletores em 104+3 arquivos, `check-docs-i18n.py` com 4 locales, READMEs atualizados. Tradução integral fiel (códigos/números/comandos preservados). Paridade OK: 35 docs/locale × 4, 0 links quebrados. Fecha a pendência "Dossiê público aguarda i18n". |
+
+- **Consolidação documental multilíngue final (`ADR 0013`):** sincronizar na etapa final do projeto `docs/{fr,pt-BR,en-US,zh-TW}/` com os ADRs e entregas posteriores ao `ADR 0012` (incluindo `ADR 0013` e Incrementos 1–4 do `ADR 0012`), preservando a paridade 1:1 já existente.
 
 - `RAW_BOOL_PARAM` ×2 em `engine/crates/rp-core/src/state.rs:97,109` (audit OhMyRust, score 90/100) — corrigir em rodada própria, código intocado nesta EXEC.
 - Avisos `unmaintained` do RustSec no gráfico do `eframe` (ttf-parser → `skrifa`; zbus/zvariant/zbus_names/zvariant_derive → `zbus` 6.x): informational (exit 0), visíveis como anotações do check; plano de substituição exige decisão do Maintainer (impacta `default_fonts`/`accesskit` no M1).

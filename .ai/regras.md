@@ -38,4 +38,4 @@ Teto: 80 linhas
 - Para caber no teto, condensa-se a forma, nunca os fatos.
 - Skills próprias do projeto vivem em `.ai/skills/` e são expostas sem duplicação em `.agents/skills/` via symlink para descoberta nativa por AGY e OpenCode.
 - Não duplicar instruções de `laravel/AGENTS.md` nem das 8 skills oficiais em `laravel/.agents/skills/`.
-- Documentação em `docs/` tem paridade em `fr` (canônico), `pt-BR` e `en-US`: agentes devem consultar apenas um idioma por tarefa para economizar contexto.
+- Documentação pública em `docs/` preserva paridade em `fr` (canônico), `pt-BR`, `en-US` e `zh-TW`: agentes consultam um único idioma por tarefa; durante o desenvolvimento, novos ADRs operacionais ficam em `fr` em `.ai/adr/` (com `README.md` e `.ai/fila.md` atualizados) e a consolidação pública multilíngue é diferida para a etapa final (`ADR 0013`), sem desativar `check-docs-i18n.py`.

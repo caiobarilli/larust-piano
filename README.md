@@ -6,13 +6,30 @@
 
 **La Rust Piano** est un assistant musical open source sous licence **MIT**, conçu pour rendre l'apprentissage du piano accessible à tous, en alliant ingénierie logicielle, performance temps réel, pédagogie musicale et une touche d'élégance française. Implémentation propre et indépendante inspirée techniquement par Synthesia, le projet associe **Laravel for Rust** pour la plateforme web/API, un moteur musical natif en **Rust** (`engine/`), **Docker** pour l'empaquetage reproductible et **Terraform** pour une Infrastructure as Code découplée.
 
-> **Note sur les décisions d'architecture :** les documents dans [`docs/fr/research/synthesia/`](docs/fr/research/synthesia/00-index.md) et [`docs/fr/planning/`](docs/fr/planning/grill-002/00-summary.md) consolident des études techniques (RECONs) et des propositions d'architecture (Grill Sessions 001 et 002). Les décisions effectivement approuvées par le Maintainer sont consignées dans [`.ai/adr/`](.ai/adr/0003-motor-musical-m0-r01.md) ; les points `D3–D14` ainsi que la technologie graphique de `D2` demeurent en attente d'approbation formelle.
+> **Note sur les décisions d'architecture :** les documents dans [`docs/fr/research/synthesia/`](docs/fr/research/synthesia/00-index.md) et [`docs/fr/planning/`](docs/fr/planning/grill-002/00-summary.md) consolident les recherches initiales (RECONs) et sessions d'architecture. Les décisions officiellement approuvées par le Maintainer résident dans [`.ai/adr/`](.ai/adr/0012-robustesse-moteur-audio-et-freeplay-grill-005.md) (`ADR 0001` à `ADR 0013`).
 
 ---
 
-## Documentation multilingue
+## État actuel du projet et prochains incréments
 
-Le français (`fr-FR`) est la langue canonique du projet, avec parité complète en portugais brésilien, en anglais américain et en chinois traditionnel. Chaque entrée du sélecteur quadrilingue en tête de ce fichier pointe vers le `README.md` de la documentation du même idiome, qui contient l'index complet (guides, benchmarks, recherche, planification, infrastructure).
+- **Jalons livrés :**
+  - **M0 (R01–R02) :** fondation `engine/` (`rp-core`, `rp-midi` loopback et `MidirBackend`), calibration MIDI physique sur Windows natif (AKAI MPK Mini Mk II, 0 déchet, timer p99 = 2 487 µs ; `ADR 0003`, `ADR 0005`).
+  - **M1 (R03–R04) :** `rp-render` (`egui`/`eframe` + `wgpu`), clavier Freeplay 88 touches validé sur Windows natif (`ADR 0006`).
+  - **M2 (R05–R06, PR #36) :** contrat `SynthEngine`, anneau SPSC wait-free 100 % sûr (`ADR 0008`), synthèse SoundFont 2 (`rustysynth 1.3.8`), validateur SF2 défensif + manifeste SHA-256 (`sha2`), sortie audio `cpal 0.17.3` et sélection multi-périphériques (`ADR 0011`).
+  - **Plateforme web (`laravel/`) :** fondation du catalogue musical en lecture seule (`ADR 0010`), Docker multi-stage non-root et IaC Terraform validée en lecture seule.
+  - **GRILL 005 & [ADR 0012](.ai/adr/0012-robustesse-moteur-audio-et-freeplay-grill-005.md) (approuvé) :** audit complet du moteur audio temps réel et de Freeplay confronté à [`georgi/dsp-for-vibecoders`](https://github.com/georgi/dsp-for-vibecoders) (2 tours adversariaux *Fourier* & *Pascal*), motivé par le premier essai pratique sur Windows natif (AKAI MPK Mini en développement ; Casio 88 touches réservé à la validation finale).
+- **Prochains incréments (`ADR 0012`, chacun soumis à autorisation individuelle du Maintainer) :**
+  1. **Incrément 1 :** instrumentation et diagnostic baseline uniquement (latence/tampons WASAPI, profil Peak/dBTP/RMS/LUFS des SF2, histogramme de vélocité AKAI MPK Mini, test silence 10 s dénormaux — zéro correction fonctionnelle P0).
+  2. **Incrément 2 :** indépendance de Freeplay sans MIDI, interaction souris (vélocité verticale Y : haut doux, bas fort), chemin MIDI direct (`midir` -> `SpscProducer`), retour visuel via `PianoState` et correction des bugs identifiés.
+  3. **Incrément 3 :** gain staging (`MasterGain` lissé + metering pic/clipping), courbes de vélocité (`VelocityCurve::Neutral` par défaut + `Mini-Keys`) et qualité sonore.
+  4. **Incrément 4 :** validation physique Windows natif (AKAI MPK Mini puis Casio 88 touches) et évaluation des seuils `ADR 0011` (`<= 10 ms` nominal, `p99 <= 20 ms`).
+  - *M3/R07 demeure non démarré jusqu'à décision expresse du Maintainer.*
+
+---
+
+## Documentation multilingue et gouvernance documentaire
+
+Le français (`fr-FR`) est la langue canonique du projet. La documentation publique existante dispose d'une parité 1:1 en quatre langues (`fr`, `pt-BR`, `en-US`, `zh-TW`), accessible via le sélecteur en tête de ce fichier. Conformément à l'[**ADR 0013**](.ai/adr/0013-gouvernance-documentaire-et-i18n-differee.md), durant le développement actif les nouveaux ADRs opérationnels sont maintenus en français dans `.ai/adr/` (avec mise à jour continue de ce `README.md` et de [`.ai/fila.md`](.ai/fila.md)), tandis que la consolidation finale de la documentation publique multilingue est différée à l'étape finale du projet sans désactiver `scripts/check-docs-i18n.py`.
 
 ---
 
@@ -32,7 +49,7 @@ Le français (`fr-FR`) est la langue canonique du projet, avec parité complète
 | --- | --- | --- |
 | Système (WSL2) | Debian GNU/Linux 13 (trixie) | Environnement local |
 | Rust / Cargo | `rustc 1.100.1` / `cargo 1.100.1` (`rustup 1.29.3`) | Officiel (`rustup.rs`) |
-| Moteur musical (`engine/`) | Workspace Rust edition `2024` (`rp-core`, `rp-midi` loopback, MSRV `1.99`, 0 dépendance externe) | Implémentation propre (`ADR 0003`) |
+| Moteur musical (`engine/`) | Workspace Rust edition `2024` (`rp-core`, `rp-midi`, `rp-render`, `rp-synth`, MSRV `1.99`, `unsafe_code = "forbid"`, `rustysynth 1.3.8`, `cpal 0.17.3`, `eframe 0.33.3`) | Implémentation propre (`ADR 0003`–`ADR 0012`) |
 | Laravel CLI | `0.5.1` | Officiel (`laravel/cli-releases`) |
 | Laravel for Rust | `laravel-rust 0.2.0` (Rust edition `2024`, MSRV `1.99`) | Officiel (`crates.io` via `laravel new --rust`) |
 | Frontend du scaffold | Inertia v3 + React 19 + TypeScript + Tailwind CSS 4 + Vite Plus (`Node.js 26.13.1`) | Scaffold officiel Laravel Rust |
@@ -47,10 +64,11 @@ larust-piano/
 ├── README.md                   # Documentation principale (français — canonique)
 ├── compose.yaml                # Orchestration locale (service unique, sans DB/cache/files)
 ├── docs/
-│   ├── fr/                     # Documentation canonique en français (index, infra, recherche, planification)
+│   ├── fr/                     # Documentation publique canonique en français
 │   ├── pt-BR/                  # Documentation en portugais brésilien (parité 1:1)
-│   └── en-US/                  # Documentation en anglais américain (parité 1:1)
-├── engine/                     # Workspace Rust du moteur musical (M0/R01 : rp-core, rp-midi loopback)
+│   ├── en-US/                  # Documentation en anglais américain (parité 1:1)
+│   └── zh-TW/                  # Documentation en chinois traditionnel (parité 1:1)
+├── engine/                     # Workspace Rust du moteur musical (rp-core, rp-midi, rp-render, rp-synth)
 ├── infra/
 │   └── terraform/              # IaC découplée (bootstrap validé, sans fournisseur cloud défini)
 ├── laravel/                    # Plateforme web/API Laravel for Rust + Inertia/React/Tailwind + Dockerfile
@@ -62,7 +80,7 @@ larust-piano/
 
 ## Prérequis de développement
 
-> **Vérité avant tout — périmètre validé :** l'objectif du projet est d'être indépendant du système d'exploitation (macOS, Windows ou Linux). À ce jour, la chaîne complète a été effectivement validée sous **Linux (Debian 13 via WSL2 et Ubuntu sur GitHub Actions)** ; l'exécution native sous macOS ou Windows (hors WSL) reste à valider empiriquement.
+> **Vérité avant tout — périmètre validé :** la chaîne complète CI/dev est validée sous **Linux (Debian 13 via WSL2 et Ubuntu sur GitHub Actions)** ; la calibration MIDI physique (M0/R02) et le rendu visuel Freeplay (M1) ont été validés sur **Windows natif**. La synthèse sonore a **fonctionné techniquement** sur Windows natif (AKAI MPK Mini + MuseScore General SF2), mais **l'expérience musicalement utilisable n'est pas encore approuvée par le Maintainer** en raison des problèmes de latence, de volume et de sensibilité (*velocity*). La mesure physique complète de latence et la validation finale (y compris sur Casio 88 touches) relèvent des Incréments 1 à 4 de l'[ADR 0012](.ai/adr/0012-robustesse-moteur-audio-et-freeplay-grill-005.md) ; l'exécution native macOS reste à valider sur matériel physique.
 
 - **Rust** `>= 1.99` (`rustup`, `rustc`, `cargo`, `rustfmt`, `clippy`)
 - **Compilateur/éditeur de liens C** sous Linux (`build-essential` via `apt` ou toolchain user-space compatible telle que `zig cc`)
@@ -176,7 +194,8 @@ python3 scripts/check-docs-i18n.py
 
 ## Limites et points en attente
 
-- **Décisions d'architecture en attente :** les points `D3–D14` et la technologie graphique de `D2` dans [`docs/fr/planning/grill-002/09-maintainer-approval.md`](docs/fr/planning/grill-002/09-maintainer-approval.md) attendent l'approbation formelle du Maintainer (synthèse audio, backend MIDI physique, persistance, fournisseur cloud).
+- **Exécution incrémentale GRILL 005 (`ADR 0012`) :** les Incréments 1 à 4 (instrumentation baseline, Freeplay indépendant + souris + MIDI direct, gain staging + vélocité, validation physique Windows) attendent chacun l'autorisation individuelle du Maintainer.
+- **Consolidation documentaire multilingue (`ADR 0013`) :** la mise à jour synchronisée de la documentation publique (`docs/{fr,pt-BR,en-US,zh-TW}/`) est différée à l'étape finale du projet et suivie dans [`.ai/fila.md`](.ai/fila.md).
 - **CI/CD et Releases GHCR :** workflows indépendants dans `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) et `.github/dependabot.yml` ; voir [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Les tags `v*.*.*` sont créés exclusivement par le Maintainer.
 - **Intégration Docker Desktop ↔ WSL Debian :** activer la distribution `Debian` dans Docker Desktop Settings pour utiliser `docker` directement sans `.exe`.
 - **Toolchain C native sous WSL Debian :** installer `build-essential` (`gcc` + `libc6-dev`) lorsque souhaité pour remplacer le wrapper user-space `zig cc`.
