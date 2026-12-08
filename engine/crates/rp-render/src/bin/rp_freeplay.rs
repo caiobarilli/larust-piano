@@ -120,7 +120,7 @@ impl eframe::App for FreePlayApp {
         while let Ok(events) = self.rx.try_recv() {
             for event in events {
                 self.piano.apply_event(event);
-                match event.message {
+                match event.message.normalize() {
                     MidiMessage::NoteOn { note, .. } => {
                         self.active.press(note.as_u8());
                         self.last_note = Some(note_name_english(note.as_u8()));
@@ -128,7 +128,9 @@ impl eframe::App for FreePlayApp {
                     MidiMessage::NoteOff { note, .. } => {
                         self.active.release(note.as_u8());
                     }
-                    MidiMessage::ControlChange { .. } => {}
+                    MidiMessage::ControlChange { .. }
+                    | MidiMessage::ProgramChange { .. }
+                    | MidiMessage::PitchBend { .. } => {}
                 }
             }
         }

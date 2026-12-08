@@ -1,11 +1,56 @@
-//! Recovery protocol (ADR 0008, `D-R05.6`): deterministic All-Notes-Off sweep
-//! driven by the SPSC ring's pending-loss counter, with the CAS clearing rule
-//! that cannot erase a concurrent drop.
+//! Recovery protocol (`ADR 0008` D-R05.6, `ADR 0011`): deterministic
+//! All-Notes-Off sweep driven by the SPSC ring's pending-loss counter, with
+//! CAS clearing that cannot erase a concurrent drop, `NoteOn(vel=0)`
+//! normalization, and active GM program restoration across recovery passes.
 
-use rp_core::{Channel, ControlValue, Note};
+use rp_core::{Channel, ControlValue, MidiEvent, MidiMessage, Note, Program};
 use rp_midi::spsc::SpscConsumer;
 
 use crate::engine::SynthEngine;
+
+/// Per-channel active General MIDI program cache kept on the audio thread so
+/// hard `recover_all` (`engine.reset()`) restores selected instruments without
+/// leaking allocations (`ADR 0011`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProgramTable {
+    programs: [Program; 16],
+}
+
+impl Default for ProgramTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ProgramTable {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            programs: [Program::ACOUSTIC_GRAND_PIANO; 16],
+        }
+    }
+
+    pub fn set(&mut self, channel: Channel, program: Program) {
+        self.programs[channel.as_usize()] = program;
+    }
+
+    #[must_use]
+    pub const fn get(&self, channel: Channel) -> Program {
+        self.programs[channel.as_usize()]
+    }
+
+    /// Re-applies all non-default programs to `engine` after a hard `reset()`.
+    pub fn restore<E: SynthEngine>(&self, engine: &mut E) {
+        for raw_ch in 0..16_u8 {
+            if let Ok(channel) = Channel::new(raw_ch) {
+                let program = self.programs[channel.as_usize()];
+                if program != Program::ACOUSTIC_GRAND_PIANO {
+                    engine.program_change(channel, program);
+                }
+            }
+        }
+    }
+}
 
 /// What one recovery pass did (distinct accounting, ADR 0008).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -22,16 +67,9 @@ pub struct RecoveryStats {
     pub cleared: bool,
 }
 
-/// Drains and discards every pending event (stale after a loss), then clears
-/// pedals and silences every note on every channel, then resets the engine.
 fn recover_once<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
-    // 1. Drain-and-discard: stale queued events would re-trigger notes after
-    //    the sweep; during recovery only the clean state is accepted.
     stats.discarded += consumer.drain(&mut |_| {}) as u64;
-    // 2. Pedals first: CC123 does not silence voices held by sustain/sostenuto.
-    // 3. Explicit note_off for every note on every channel.
-    // 4. Reset: drops any remaining voice regardless of pedal state.
     sweep(engine, &mut stats);
     stats
 }
@@ -59,21 +97,7 @@ fn sweep<E: SynthEngine>(engine: &mut E, stats: &mut RecoveryStats) {
     engine.reset();
 }
 
-/// Runs the recovery protocol until the pending-loss counter is successfully
-/// cleared (ADR 0008, `D-R05.6`):
-///
-/// ```text
-/// loop {
-///     v = lost.load(Acquire);
-///     if v == 0 { break; }              // nothing pending
-///     recover_once();
-///     if lost.compare_exchange(v, 0) { break; }  // CAS fails ⇒ new drop ⇒ new pass
-/// }
-/// ```
-///
-/// A drop occurring during a pass makes the CAS fail (the counter moved), so
-/// no loss signal can be erased. Events arriving during recovery stay in the
-/// ring and are processed normally on the first pass after the CAS succeeds.
+/// Runs the recovery protocol until the pending-loss counter is cleared (`D-R05.6`).
 pub fn recover_all<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
     loop {
@@ -95,7 +119,7 @@ pub fn recover_all<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E) -> R
     stats
 }
 
-/// Consumption outcome for the audio-thread pump (`R06` wires this to `cpal`).
+/// Consumption outcome for the audio-thread pump (`R06` wires this to `AudioOutput`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PumpOutcome {
     /// Events were drained and applied normally.
@@ -108,9 +132,13 @@ pub enum PumpOutcome {
     Ended(RecoveryStats, usize),
 }
 
-fn apply_event<E: SynthEngine>(engine: &mut E, event: rp_core::MidiEvent) {
-    use rp_core::MidiMessage;
-    match event.message {
+fn apply_event<E: SynthEngine>(
+    engine: &mut E,
+    programs: Option<&mut ProgramTable>,
+    event: MidiEvent,
+) {
+    // Normalize NoteOn(velocity == 0) into NoteOff per MIDI 1.0 (ADR 0011).
+    match event.message.normalize() {
         MidiMessage::NoteOn {
             channel,
             note,
@@ -122,36 +150,41 @@ fn apply_event<E: SynthEngine>(engine: &mut E, event: rp_core::MidiEvent) {
             controller,
             value,
         } => engine.control_change(channel, controller, value),
+        MidiMessage::ProgramChange { channel, program } => {
+            if let Some(table) = programs {
+                table.set(channel, program);
+            }
+            engine.program_change(channel, program);
+        }
+        MidiMessage::PitchBend { channel, value } => engine.pitch_bend(channel, value),
     }
 }
 
-/// One audio-callback pump: drains up to `max` events into the engine, running
-/// the deterministic recovery when a loss is signalled. Returns
-/// [`PumpOutcome::Ended`] once the producer is gone and the sweep ran.
-///
-/// Drain limit per callback is explicit (`max`) — ADR 0008 D-R05.7.
-pub fn pump<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E, max: usize) -> PumpOutcome {
+/// One audio-callback pump preserving active GM programs across `recover_all`.
+pub fn pump_with_programs<E: SynthEngine>(
+    consumer: &SpscConsumer,
+    engine: &mut E,
+    programs: &mut ProgramTable,
+    max: usize,
+) -> PumpOutcome {
     let mut applied = 0;
     let mut saw_loss = false;
     applied += consumer.drain_limited(max, &mut |event| {
-        apply_event(engine, event);
+        apply_event(engine, Some(programs), event);
     });
     saw_loss |= consumer.lost() > 0;
 
     if saw_loss {
         let mut stats = recover_all(consumer, engine);
         if !consumer.closed() {
-            // Events that arrived during the sweep are valid; process them
-            // normally within the same callback's drain limit.
+            programs.restore(engine);
             let post = consumer.drain_limited(max, &mut |event| {
-                apply_event(engine, event);
+                apply_event(engine, Some(programs), event);
             });
             return PumpOutcome::Recovered(stats, post);
         }
-        // Producer gone: pending stale events were discarded by the recovery;
-        // process whatever valid arrived afterwards, then the final sweep.
         let post = consumer.drain_limited(max, &mut |event| {
-            apply_event(engine, event);
+            apply_event(engine, Some(programs), event);
         });
         let fin = finalize(engine);
         stats.notes_off += fin.notes_off;
@@ -161,10 +194,8 @@ pub fn pump<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E, max: usize)
     }
 
     if consumer.closed() {
-        // Producer gone without loss: process the remaining pending events
-        // (they are real), then the deterministic shutdown sweep.
         consumer.drain(&mut |event| {
-            apply_event(engine, event);
+            apply_event(engine, Some(programs), event);
         });
         let stats = finalize(engine);
         return PumpOutcome::Ended(stats, 0);
@@ -173,7 +204,12 @@ pub fn pump<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E, max: usize)
     PumpOutcome::Applied(applied)
 }
 
-/// Deterministic shutdown sweep: pedals off, all notes off, engine reset.
+/// Stateless convenience pump (preserves ADR 0008 signature for headless callers).
+pub fn pump<E: SynthEngine>(consumer: &SpscConsumer, engine: &mut E, max: usize) -> PumpOutcome {
+    let mut scratch_programs = ProgramTable::new();
+    pump_with_programs(consumer, engine, &mut scratch_programs, max)
+}
+
 fn finalize<E: SynthEngine>(engine: &mut E) -> RecoveryStats {
     let mut stats = RecoveryStats::default();
     sweep(engine, &mut stats);
@@ -185,7 +221,7 @@ fn finalize<E: SynthEngine>(engine: &mut E) -> RecoveryStats {
 mod tests {
     use super::*;
     use crate::null::NullSynth;
-    use rp_core::{MidiEvent, MidiMessage, TimestampUs};
+    use rp_core::{MidiEvent, MidiMessage, TimestampUs, Velocity};
     use rp_midi::spsc;
 
     fn event(seq: u64) -> MidiEvent {
@@ -194,7 +230,7 @@ mod tests {
             message: MidiMessage::NoteOn {
                 channel: Channel::new(0).expect("valid"),
                 note: Note::new(60).expect("valid"),
-                velocity: rp_core::Velocity::new(100).expect("valid"),
+                velocity: Velocity::new(100).expect("valid"),
             },
         }
     }
@@ -203,7 +239,6 @@ mod tests {
     fn recovery_clears_loss_and_sweeps_every_note() {
         let (producer, consumer) = spsc::new(4).expect("valid capacity");
         let mut engine = NullSynth::new(48_000);
-        // Saturate: 4 queued, 6 dropped ⇒ lost = 6 pending.
         for seq in 0..10 {
             producer.push(event(seq)).ok();
         }
@@ -216,7 +251,6 @@ mod tests {
         let (_, _, control_changes, _, resets) = engine.counters();
         assert_eq!(control_changes, 32, "16 channels × sustain + sostenuto");
         assert_eq!(resets, 1);
-        // Ring ledger stays consistent after the drain-and-discard.
         let ring = consumer.stats();
         assert_eq!(ring.pushed - ring.popped, ring.queued());
     }
@@ -232,7 +266,6 @@ mod tests {
             PumpOutcome::Applied(n) => assert_eq!(n, 5),
             other => panic!("expected Applied, got {other:?}"),
         }
-        // Saturate: 8 fill the ring, the remaining 7 are dropped (lost).
         for seq in 10..20 {
             producer.push(event(seq)).ok();
         }
@@ -240,13 +273,11 @@ mod tests {
         match pump(&consumer, &mut engine, 16) {
             PumpOutcome::Recovered(stats, post) => {
                 assert!(stats.cleared);
-                // Producer stopped before the post-recovery drain: nothing new.
                 assert_eq!(post, 0);
             }
             other => panic!("expected Recovered, got {other:?}"),
         }
         assert_eq!(consumer.lost(), 0, "recovery closed the ledger");
-        // The ring is healthy after recovery: new events flow normally.
         for seq in 30..33 {
             producer.push(event(seq)).expect("room after recovery");
         }
@@ -254,7 +285,6 @@ mod tests {
             PumpOutcome::Applied(n) => assert_eq!(n, 3),
             other => panic!("expected Applied after recovery, got {other:?}"),
         }
-        // Deterministic shutdown sweep on producer shutdown.
         drop(producer);
         match pump(&consumer, &mut engine, 16) {
             PumpOutcome::Ended(stats, _) => assert!(stats.cleared),
@@ -269,7 +299,7 @@ mod tests {
         for seq in 0..3 {
             producer.push(event(seq)).expect("room");
         }
-        drop(producer); // producer gone with pending events
+        drop(producer);
         match pump(&consumer, &mut engine, 16) {
             PumpOutcome::Ended(stats, _) => {
                 assert!(stats.cleared);
@@ -281,5 +311,57 @@ mod tests {
         assert_eq!(resets, 1);
         assert!(note_offs >= 2048, "All-Notes-Off sweep ran (128×16)");
         assert_eq!(engine.sample_rate(), 48_000);
+    }
+
+    #[test]
+    fn normalizes_zero_velocity_note_on_and_restores_programs_after_recovery() {
+        let (producer, consumer) = spsc::new(4).expect("valid capacity");
+        let mut engine = NullSynth::new(48_000);
+        let mut programs = ProgramTable::new();
+        let ch0 = Channel::new(0).expect("valid");
+        let violin = Program::new(40).expect("valid");
+
+        producer
+            .push(MidiEvent::new(
+                TimestampUs::from_micros(1),
+                MidiMessage::ProgramChange {
+                    channel: ch0,
+                    program: violin,
+                },
+            ))
+            .expect("room");
+        producer
+            .push(MidiEvent::new(
+                TimestampUs::from_micros(2),
+                MidiMessage::NoteOn {
+                    channel: ch0,
+                    note: Note::new(60).expect("valid"),
+                    velocity: Velocity::new(0).expect("valid"),
+                },
+            ))
+            .expect("room");
+
+        assert!(matches!(
+            pump_with_programs(&consumer, &mut engine, &mut programs, 8),
+            PumpOutcome::Applied(2)
+        ));
+        let (note_ons, note_offs, ..) = engine.counters();
+        assert_eq!(note_ons, 0, "NoteOn(vel=0) must normalize to NoteOff");
+        assert_eq!(note_offs, 1);
+        assert_eq!(engine.channel_program(ch0), violin);
+
+        // Overflow the ring to force recovery (reset + program restoration).
+        for seq in 10..20 {
+            producer.push(event(seq)).ok();
+        }
+        assert!(matches!(
+            pump_with_programs(&consumer, &mut engine, &mut programs, 8),
+            PumpOutcome::Recovered(stats, _) if stats.cleared
+        ));
+        assert_eq!(
+            engine.channel_program(ch0),
+            violin,
+            "active GM program must be restored after hard reset recovery"
+        );
     }
 }

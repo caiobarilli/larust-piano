@@ -26,6 +26,8 @@ pub const DEFAULT_CAPACITY: usize = 2048;
 const KIND_NOTE_ON: u64 = 0;
 const KIND_NOTE_OFF: u64 = 1;
 const KIND_CONTROL_CHANGE: u64 = 2;
+const KIND_PROGRAM_CHANGE: u64 = 3;
+const KIND_PITCH_BEND: u64 = 4;
 
 /// Point-in-time snapshot of the ring counters (distinct accounting per
 /// ADR 0008: pushed/received, popped, dropped, lost and closed).
@@ -97,8 +99,18 @@ impl Shared {
                 *controller,
                 value.as_u8(),
             ),
+            MidiMessage::ProgramChange { channel, program } => (
+                KIND_PROGRAM_CHANGE,
+                u64::from(channel.as_u8()),
+                program.as_u8(),
+                0,
+            ),
+            MidiMessage::PitchBend { channel, value } => {
+                let (lsb, msb) = value.to_lsb_msb();
+                (KIND_PITCH_BEND, u64::from(channel.as_u8()), lsb, msb)
+            }
         };
-        // Payload layout: lo = timestamp (µs); hi = kind[2] | channel[4] | d1[8] | d2[8].
+        // Payload layout: lo = timestamp (µs); hi = kind[3] | channel[4] | d1[8] | d2[8].
         (
             event.timestamp_us.as_micros(),
             (kind << 20) | (channel_bits << 16) | (u64::from(d1) << 8) | u64::from(d2),
@@ -106,7 +118,7 @@ impl Shared {
     }
 
     fn decode(lo: u64, hi: u64) -> Option<MidiEvent> {
-        let kind = (hi >> 20) & 0x3;
+        let kind = (hi >> 20) & 0x7;
         // All encoded fields are 7-bit/4-bit by construction, so every
         // validation below succeeds for slots written by `encode`; a `None`
         // here would mean memory corruption, counted as `lost` by the caller.
@@ -128,6 +140,14 @@ impl Shared {
                 channel,
                 controller: d1,
                 value: rp_core::ControlValue::new(d2).ok()?,
+            },
+            KIND_PROGRAM_CHANGE => MidiMessage::ProgramChange {
+                channel,
+                program: rp_core::Program::new(d1).ok()?,
+            },
+            KIND_PITCH_BEND => MidiMessage::PitchBend {
+                channel,
+                value: rp_core::PitchBend::from_lsb_msb(d1, d2).ok()?,
             },
             _ => return None,
         };
@@ -462,5 +482,29 @@ mod tests {
         let drained = consumer.drain(&mut |e| seen.push(seq_of(&e)));
         assert_eq!(drained, 4);
         assert_eq!(seen, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn round_trips_program_change_and_pitch_bend_in_3bit_kind() {
+        let (producer, consumer) = new(4).expect("valid capacity");
+        let ch = Channel::new(9).expect("valid percussion channel");
+        let pc = MidiEvent::new(
+            TimestampUs::from_micros(42),
+            MidiMessage::ProgramChange {
+                channel: ch,
+                program: rp_core::Program::new(40).expect("valid"),
+            },
+        );
+        let pb = MidiEvent::new(
+            TimestampUs::from_micros(99),
+            MidiMessage::PitchBend {
+                channel: Channel::new(2).expect("valid"),
+                value: rp_core::PitchBend::new(12_345).expect("valid"),
+            },
+        );
+        producer.push(pc).expect("room");
+        producer.push(pb).expect("room");
+        assert_eq!(consumer.pop(), Some(pc));
+        assert_eq!(consumer.pop(), Some(pb));
     }
 }

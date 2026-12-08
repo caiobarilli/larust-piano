@@ -1,15 +1,19 @@
-//! `rp-synth` — synthesis contract (M2/R05, ADR 0008 D-R05.1/D-R05.2) and the
-//! MIDI→synth recovery glue (D-R05.6).
+//! `rp-synth` — synthesis contract (`ADR 0008` D-R05.1/D-R05.2), MIDI→synth
+//! recovery glue (`D-R05.6`), and real-time SoundFont 2 synthesis (`ADR 0011`).
 //!
-//! The trait is audio-thread-owned (`Send`, not `Sync`); MIDI events reach it
-//! through the lock-free SPSC ring in `rp-midi::spsc`. The real backend
-//! (rustysynth, `DEC-02`) arrives in R06 behind a feature after the pending
-//! audit and Maintainer approval.
+//! The `SynthEngine` trait is audio-thread-owned (`Send`, not `Sync`); MIDI
+//! events reach it through the lock-free SPSC ring in `rp-midi::spsc`.
 
 pub mod engine;
 pub mod null;
 pub mod recovery;
+#[cfg(feature = "rustysynth")]
+pub mod rustysynth_backend;
 
-pub use engine::SynthEngine;
+pub use engine::{ReleaseMode, SynthEngine};
 pub use null::NullSynth;
-pub use recovery::{RecoveryStats, recover_all};
+pub use recovery::{
+    ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs, recover_all,
+};
+#[cfg(feature = "rustysynth")]
+pub use rustysynth_backend::{RustySynthConfig, RustySynthEngine, RustySynthError};
