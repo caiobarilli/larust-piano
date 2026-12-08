@@ -59,7 +59,7 @@ jobs:
             echo "engine=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$FILES" | grep -qE '^(laravel/(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|resources/|public/)|\.github/workflows/app-ci\.yml$)'; then
+          if echo "$FILES" | grep -qE '^(laravel/(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|resources/|public/)|laravel/.*\.json$|\.github/workflows/app-ci\.yml$)'; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
           else
             echo "frontend=false" >> "$GITHUB_OUTPUT"
