@@ -51,3 +51,11 @@ Registre somente armadilhas comprovadas em execução real, com causa e mitigaç
    - Mitigação: dependência direta `egui-wgpu` (default-features=false) + feature
      própria encaminhando `egui-wgpu/default` nos features default do crate; smoke
      `--check-gpu` (Instance + enumerate_adapters) nos 3 SOs do CI (app-ci.yml).
+
+10. **`vp check` (`laravel/`) formata todos os `.json` sob `laravel/`, mas `changes` ignorava `database/**/*.json`**
+    - Causa: `laravel/vite.config.ts` impõe `tabWidth: 4` em todos os `.json` não ignorados; `laravel/database/catalog/manifest.json` (PR #27, 2 espaços) pulou o job `frontend` em PRs e falhou apenas no `push` da `main` (runs `47991231807`, `47994502104`, `47996552067`).
+    - Mitigação: incluir `laravel/.*\.json$` no filtro `frontend` do `app-ci.yml` e `laravel/database/**.json`/`laravel/*.json` no `lefthook.yml`.
+
+11. **Timeout TCP transitório (`os error 110`) em `dtolnay/rust-toolchain` no `push` da `main`**
+    - Causa: erro transitório de rede ao baixar `static.rust-lang.org/dist/channel-rust-stable.toml` (run `47996552067`, job `Engine Quality, Build & Tests`); o retry interno do action só repete em falha de checksum, não em timeout TCP.
+    - Mitigação: confirmar ausência de regressão no código e reexecutar o job/pipeline.
