@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use rp_core::{Clock, MonotonicClock, PianoState};
-use rp_midi::{MidiBackend, MidirBackend};
+use rp_midi::{DynamicLevel, MidiBackend, MidirBackend, VelocityCollector};
 
 const POLL_INTERVAL: Duration = Duration::from_micros(500);
 
@@ -16,6 +16,7 @@ fn usage() {
          \x20 rp-midi-probe --list\n\
          \x20 rp-midi-probe --monitor <port-index-or-name>\n\
          \x20 rp-midi-probe --capture <port-index-or-name> [--count 200]\n\
+         \x20 rp-midi-probe --velocity-profile <port-index-or-name> [--dynamic pp|mf|ff|all] [--attacks 100]\n\
          \x20 rp-midi-probe --bench-timer [--seconds 10] [--sleep-us 1000]"
     );
 }
@@ -222,6 +223,74 @@ fn parse_u64_flag(args: &[String], flag: &str, default: u64) -> Result<u64, Stri
     }
 }
 
+fn parse_str_flag(args: &[String], flag: &str) -> Result<Option<String>, String> {
+    if let Some(pos) = args.iter().position(|a| a == flag) {
+        let raw = args
+            .get(pos + 1)
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        Ok(Some(raw.clone()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn cmd_velocity_profile(port: &str, dynamic_arg: &str, attacks: usize) -> Result<(), String> {
+    if attacks == 0 {
+        return Err("--attacks must be >= 1".to_string());
+    }
+    if attacks < 100 {
+        eprintln!(
+            "Warning: ADR 0012 baseline requires >= 100 attacks per dynamic (requested: {attacks})."
+        );
+    }
+
+    let phases: Vec<DynamicLevel> = if dynamic_arg.eq_ignore_ascii_case("all") {
+        vec![DynamicLevel::Pp, DynamicLevel::Mf, DynamicLevel::Ff]
+    } else {
+        vec![DynamicLevel::parse(dynamic_arg)?]
+    };
+
+    let mut backend = MidirBackend::new(MonotonicClock::new());
+    backend
+        .open_input(port)
+        .map_err(|e| format!("failed to open MIDI port '{port}': {e}"))?;
+
+    for phase in phases {
+        // Drain any stale events before starting this dynamic phase.
+        let _ = backend.drain_events();
+        let mut collector = VelocityCollector::with_capacity(attacks);
+        println!(
+            "\n>>> Play {attacks} attacks at {} on '{port}' (raw MIDI velocity, no curve)...",
+            phase.as_str()
+        );
+        while collector.len() < attacks {
+            let events = backend
+                .drain_events()
+                .map_err(|e| format!("MIDI input error: {e}"))?;
+            for event in events {
+                if let Some(vel) = collector.record_message(event.message) {
+                    if collector.len().is_multiple_of(10) || collector.len() == attacks {
+                        println!(
+                            "  [{}/{}] last raw velocity = {vel}",
+                            collector.len(),
+                            attacks
+                        );
+                    }
+                    if collector.len() >= attacks {
+                        break;
+                    }
+                }
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        let summary = collector.summarize();
+        println!("\n{}", summary.format_markdown(port, phase));
+    }
+
+    let _ = backend.close_input();
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -238,6 +307,15 @@ fn run() -> Result<(), String> {
                 .ok_or_else(|| "missing <port> for --capture".to_string())?;
             let count = parse_u64_flag(&args[3..], "--count", 200)? as usize;
             cmd_capture(port, count)
+        }
+        Some("--velocity-profile") => {
+            let port = args
+                .get(2)
+                .ok_or_else(|| "missing <port> for --velocity-profile".to_string())?;
+            let dynamic =
+                parse_str_flag(&args[3..], "--dynamic")?.unwrap_or_else(|| "all".to_string());
+            let attacks = parse_u64_flag(&args[3..], "--attacks", 100)? as usize;
+            cmd_velocity_profile(port, &dynamic, attacks)
         }
         Some("--bench-timer") => {
             let seconds = parse_u64_flag(&args[2..], "--seconds", 10)?;

@@ -19,7 +19,7 @@
   - **Plateforme web (`laravel/`) :** fondation du catalogue musical en lecture seule (`ADR 0010`), Docker multi-stage non-root et IaC Terraform validée en lecture seule.
   - **GRILL 005 & [ADR 0012](.ai/adr/0012-robustesse-moteur-audio-et-freeplay-grill-005.md) (approuvé) :** audit complet du moteur audio temps réel et de Freeplay confronté à [`georgi/dsp-for-vibecoders`](https://github.com/georgi/dsp-for-vibecoders) (2 tours adversariaux *Fourier* & *Pascal*), motivé par le premier essai pratique sur Windows natif (AKAI MPK Mini en développement ; Casio 88 touches réservé à la validation finale).
 - **Prochains incréments (`ADR 0012`, chacun soumis à autorisation individuelle du Maintainer) :**
-  1. **Incrément 1 :** instrumentation et diagnostic baseline uniquement (latence/tampons WASAPI, profil Peak/dBTP/RMS/LUFS des SF2, histogramme de vélocité AKAI MPK Mini, test silence 10 s dénormaux — zéro correction fonctionnelle P0).
+  1. **Incrément 1 (en cours — headless Debian exécuté, bancada Windows pendante) :** instrumentation wait-free (`AudioTelemetry`), harnais headless (`rp-audio-baseline` : Peak/dBTP/RMS/LUFS, surcoût `116,7 ns/cb`, silence 10 s dénormaux `0,163x` sur `FluidR3_GM.sf2` avec `0` NaN/Inf/subnormal), profil de vélocité brute (`rp-midi-probe --velocity-profile`) et diagnostic `--diag-baseline` dans `rp-freeplay` — zéro correction fonctionnelle P0 ; rapport dans [`.ai/benchmarks/adr-0012-inc1-baseline.md`](.ai/benchmarks/adr-0012-inc1-baseline.md).
   2. **Incrément 2 :** indépendance de Freeplay sans MIDI, interaction souris (vélocité verticale Y : haut doux, bas fort), chemin MIDI direct (`midir` -> `SpscProducer`), retour visuel via `PianoState` et correction des bugs identifiés.
   3. **Incrément 3 :** gain staging (`MasterGain` lissé + metering pic/clipping), courbes de vélocité (`VelocityCurve::Neutral` par défaut + `Mini-Keys`) et qualité sonore.
   4. **Incrément 4 :** validation physique Windows natif (AKAI MPK Mini puis Casio 88 touches) et évaluation des seuils `ADR 0011` (`<= 10 ms` nominal, `p99 <= 20 ms`).
@@ -194,7 +194,7 @@ python3 scripts/check-docs-i18n.py
 
 ## Limites et points en attente
 
-- **Exécution incrémentale GRILL 005 (`ADR 0012`) :** les Incréments 1 à 4 (instrumentation baseline, Freeplay indépendant + souris + MIDI direct, gain staging + vélocité, validation physique Windows) attendent chacun l'autorisation individuelle du Maintainer.
+- **Exécution incrémentale GRILL 005 (`ADR 0012`) :** l'Incrément 1 (instrumentation et diagnostic baseline) est livré côté headless Debian ([`.ai/benchmarks/adr-0012-inc1-baseline.md`](.ai/benchmarks/adr-0012-inc1-baseline.md)) et attend la validation physique Windows (AKAI MPK Mini + `MuseScore_General.sf2`) ; les Incréments 2 à 4 attendent chacun l'autorisation individuelle du Maintainer.
 - **Consolidation documentaire multilingue (`ADR 0013`) :** la mise à jour synchronisée de la documentation publique (`docs/{fr,pt-BR,en-US,zh-TW}/`) est différée à l'étape finale du projet et suivie dans [`.ai/fila.md`](.ai/fila.md).
 - **CI/CD et Releases GHCR :** workflows indépendants dans `.github/workflows/` (`app-ci.yml`, `containers.yml`, `infra-terraform.yml`, `release.yml`) et `.github/dependabot.yml` ; voir [`.ai/adr/0002-devsecops-e-releases.md`](.ai/adr/0002-devsecops-e-releases.md). Les tags `v*.*.*` sont créés exclusivement par le Maintainer.
 - **Intégration Docker Desktop ↔ WSL Debian :** activer la distribution `Debian` dans Docker Desktop Settings pour utiliser `docker` directement sans `.exe`.
