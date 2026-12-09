@@ -17,8 +17,8 @@ use rp_midi::spsc::{self, SpscProducer};
 use rp_midi::{MidiBackend, MidiPortInfo, MidirBackend};
 use rp_render::{ActiveNotes, KeyboardLayout, is_black, note_name_english};
 use rp_synth::{
-    AsyncSoundFontLoad, AudioOutput, AudioOutputConfig, CpalAudioOutput, MAX_SF2_BYTES,
-    NullAudioOutput, NullSynth, RustySynthConfig, RustySynthEngine,
+    AsyncSoundFontLoad, AudioOutput, AudioOutputConfig, AudioTelemetry, CpalAudioOutput,
+    MAX_SF2_BYTES, NullAudioOutput, NullSynth, RustySynthConfig, RustySynthEngine,
 };
 
 const SPSC_CAPACITY: usize = 512;
@@ -28,6 +28,7 @@ struct CliOptions {
     check_gpu: bool,
     list_midi: bool,
     no_audio: bool,
+    diag_baseline: bool,
     midi_port: Option<String>,
     soundfont: Option<PathBuf>,
 }
@@ -37,6 +38,7 @@ fn parse_cli_args(args: &[String]) -> Result<CliOptions, String> {
         check_gpu: false,
         list_midi: false,
         no_audio: false,
+        diag_baseline: false,
         midi_port: None,
         soundfont: None,
     };
@@ -47,6 +49,7 @@ fn parse_cli_args(args: &[String]) -> Result<CliOptions, String> {
             "--check-gpu" => opts.check_gpu = true,
             "--list-midi" => opts.list_midi = true,
             "--no-audio" => opts.no_audio = true,
+            "--diag-baseline" => opts.diag_baseline = true,
             "--midi-port" => {
                 idx += 1;
                 let value = args
@@ -105,11 +108,16 @@ struct MidiReaderHandle {
 }
 
 impl MidiReaderHandle {
-    fn spawn(port_id: String, tx_ui: mpsc::Sender<Vec<MidiEvent>>, producer: SpscProducer) -> Self {
+    fn spawn(
+        port_id: String,
+        tx_ui: mpsc::Sender<Vec<MidiEvent>>,
+        producer: SpscProducer,
+        clock: MonotonicClock,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
         let join = thread::spawn(move || {
-            let mut backend = MidirBackend::new(MonotonicClock::new());
+            let mut backend = MidirBackend::new(clock);
             if let Err(e) = backend.open_input(&port_id) {
                 eprintln!("failed to open MIDI port '{port_id}': {e}");
                 return Some(producer);
@@ -179,12 +187,27 @@ struct FreePlayApp {
     ports: Vec<MidiPortInfo>,
     selected_port_idx: usize,
     midi_reader: Option<MidiReaderHandle>,
+    clock: MonotonicClock,
     tx_ui: mpsc::Sender<Vec<MidiEvent>>,
     rx_ui: mpsc::Receiver<Vec<MidiEvent>>,
     audio_output: Box<dyn AudioOutput>,
+    telemetry: Option<Arc<AudioTelemetry>>,
     sf2_loader: Option<AsyncSoundFontLoad>,
     sf2_status: Sf2Status,
     last_note: Option<String>,
+}
+
+impl Drop for FreePlayApp {
+    fn drop(&mut self) {
+        if let Some(ref telemetry) = self.telemetry {
+            println!(
+                "\n{}",
+                telemetry
+                    .snapshot()
+                    .format_markdown("rp-freeplay live session")
+            );
+        }
+    }
 }
 
 /// Headless smoke test: builds a wgpu Instance and lists available adapters.
@@ -210,6 +233,7 @@ fn check_gpu() -> Result<(), String> {
 fn open_audio_output(
     no_audio: bool,
     consumer: rp_midi::spsc::SpscConsumer,
+    telemetry: Option<Arc<AudioTelemetry>>,
 ) -> Box<dyn AudioOutput> {
     if no_audio {
         return Box::new(NullAudioOutput::new(
@@ -217,11 +241,20 @@ fn open_audio_output(
             Box::new(NullSynth::new(48_000)),
         ));
     }
-    match CpalAudioOutput::open_default(
-        consumer,
-        Box::new(NullSynth::new(48_000)),
-        AudioOutputConfig::default(),
-    ) {
+    let opened = match telemetry {
+        Some(tel) => CpalAudioOutput::open_default_with_telemetry(
+            consumer,
+            Box::new(NullSynth::new(48_000)),
+            AudioOutputConfig::default(),
+            tel,
+        ),
+        None => CpalAudioOutput::open_default(
+            consumer,
+            Box::new(NullSynth::new(48_000)),
+            AudioOutputConfig::default(),
+        ),
+    };
+    match opened {
         Ok(cpal_out) => {
             let info = cpal_out.device_info();
             println!(
@@ -298,13 +331,18 @@ fn main() -> eframe::Result {
     let selected_port_idx = ports.iter().position(|p| p.id == chosen.id).unwrap_or(0);
     println!("Using MIDI input: [{}] {}", chosen.id, chosen.name);
 
+    let clock = MonotonicClock::new();
+    let telemetry = opts
+        .diag_baseline
+        .then(|| AudioTelemetry::new(clock.clone(), 48_000, 2));
     let (spsc_producer, spsc_consumer) = spsc::new(SPSC_CAPACITY).expect("valid SPSC capacity");
-    let audio_output = open_audio_output(opts.no_audio, spsc_consumer);
+    let audio_output = open_audio_output(opts.no_audio, spsc_consumer, telemetry.clone());
     let (tx_ui, rx_ui) = mpsc::channel();
     let midi_reader = Some(MidiReaderHandle::spawn(
         chosen.id.clone(),
         tx_ui.clone(),
         spsc_producer,
+        clock.clone(),
     ));
 
     let (sf2_loader, sf2_status) = if let Some(sf2_path) = opts.soundfont {
@@ -337,9 +375,11 @@ fn main() -> eframe::Result {
                 ports,
                 selected_port_idx,
                 midi_reader,
+                clock,
                 tx_ui,
                 rx_ui,
                 audio_output,
+                telemetry,
                 sf2_loader,
                 sf2_status,
                 last_note: None,
@@ -403,6 +443,7 @@ impl FreePlayApp {
             port.id.clone(),
             self.tx_ui.clone(),
             producer,
+            self.clock.clone(),
         ));
     }
 }

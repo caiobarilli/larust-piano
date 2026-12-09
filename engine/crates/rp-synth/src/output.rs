@@ -9,7 +9,10 @@ use std::sync::{Arc, Mutex};
 use rp_midi::spsc::SpscConsumer;
 
 use crate::engine::SynthEngine;
-use crate::recovery::{ProgramTable, pump_with_programs};
+use crate::recovery::{
+    ProgramTable, PumpOutcome, pump_with_programs, pump_with_programs_and_observer,
+};
+use crate::telemetry::AudioTelemetry;
 
 const STEREO_CHANNELS: usize = 2;
 #[cfg(feature = "audio-output")]
@@ -97,6 +100,57 @@ pub fn render_stereo_callback(
     let outcome = pump_with_programs(consumer, engine, programs, MAX_EVENTS_PER_CALLBACK);
     let _ = outcome;
     engine.render(&mut out_interleaved[..required], frames);
+}
+
+/// Renders `frames` of interleaved stereo `f32` audio with wait-free, zero-alloc
+/// baseline telemetry (`ADR 0012` Increment 1).
+pub fn render_stereo_callback_instrumented(
+    consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    out_interleaved: &mut [f32],
+    frames: usize,
+    telemetry: &AudioTelemetry,
+) {
+    let start_ts = telemetry.now_us();
+    let required = frames.saturating_mul(STEREO_CHANNELS);
+    if out_interleaved.len() < required {
+        out_interleaved.fill(0.0);
+        let dur_us = telemetry.now_us().saturating_sub(start_ts);
+        let ring = consumer.stats();
+        telemetry.record_callback(
+            frames,
+            dur_us,
+            start_ts.as_micros(),
+            ring.dropped,
+            ring.lost,
+            false,
+        );
+        return;
+    }
+
+    let outcome = pump_with_programs_and_observer(
+        consumer,
+        engine,
+        programs,
+        MAX_EVENTS_PER_CALLBACK,
+        &mut |event| {
+            telemetry.record_midi_event_latency(event.timestamp_us, start_ts);
+        },
+    );
+    engine.render(&mut out_interleaved[..required], frames);
+
+    let dur_us = telemetry.now_us().saturating_sub(start_ts);
+    let ring = consumer.stats();
+    let recovered = matches!(outcome, PumpOutcome::Recovered(..));
+    telemetry.record_callback(
+        frames,
+        dur_us,
+        start_ts.as_micros(),
+        ring.dropped,
+        ring.lost,
+        recovered,
+    );
 }
 
 /// Adapts interleaved stereo `f32` samples into an arbitrary device channel count
@@ -279,10 +333,12 @@ mod cpal_backend {
 
     use super::{
         AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, DEFAULT_BUFFER_FRAMES,
-        EngineSwapSlots, STEREO_CHANNELS, render_stereo_callback, write_interleaved_channels,
+        EngineSwapSlots, STEREO_CHANNELS, render_stereo_callback,
+        render_stereo_callback_instrumented, write_interleaved_channels,
     };
     use crate::engine::SynthEngine;
     use crate::recovery::ProgramTable;
+    use crate::telemetry::AudioTelemetry;
 
     /// Cross-platform audio output powered by `cpal` (WASAPI / CoreAudio / ALSA)
     /// without `asio`/`jack`/`pipewire`/`pulseaudio` (`ADR 0011` R06.3).
@@ -290,6 +346,7 @@ mod cpal_backend {
         info: AudioDeviceInfo,
         running: Arc<AtomicBool>,
         swap_slots: Arc<EngineSwapSlots>,
+        telemetry: Option<Arc<AudioTelemetry>>,
         reaper_stop: Arc<AtomicBool>,
         reaper_tx: Option<mpsc::SyncSender<()>>,
         reaper_thread: Option<JoinHandle<()>>,
@@ -301,6 +358,32 @@ mod cpal_backend {
             consumer: SpscConsumer,
             initial_engine: Box<dyn SynthEngine>,
             config: AudioOutputConfig,
+        ) -> Result<Self, AudioOutputError> {
+            Self::open_default_inner(consumer, initial_engine, config, None)
+        }
+
+        /// Opens the default OS audio output with wait-free baseline telemetry
+        /// attached to the RT callback and error callback (`ADR 0012` Inc. 1).
+        /// Does not alter WASAPI/ALSA/CoreAudio buffer configuration or behavior.
+        pub fn open_default_with_telemetry(
+            consumer: SpscConsumer,
+            initial_engine: Box<dyn SynthEngine>,
+            config: AudioOutputConfig,
+            telemetry: Arc<AudioTelemetry>,
+        ) -> Result<Self, AudioOutputError> {
+            Self::open_default_inner(consumer, initial_engine, config, Some(telemetry))
+        }
+
+        #[must_use]
+        pub fn telemetry(&self) -> Option<&Arc<AudioTelemetry>> {
+            self.telemetry.as_ref()
+        }
+
+        fn open_default_inner(
+            consumer: SpscConsumer,
+            initial_engine: Box<dyn SynthEngine>,
+            config: AudioOutputConfig,
+            telemetry: Option<Arc<AudioTelemetry>>,
         ) -> Result<Self, AudioOutputError> {
             let host = cpal::default_host();
             let device = host
@@ -340,6 +423,11 @@ mod cpal_backend {
                 sample_rate: negotiated_sr,
                 channels,
             };
+            if let Some(ref tel) = telemetry {
+                tel.set_stream_format(negotiated_sr, channels);
+            }
+            let telemetry_rt = telemetry.clone();
+            let telemetry_err = telemetry.clone();
 
             let running = Arc::new(AtomicBool::new(true));
             let running_err = Arc::clone(&running);
@@ -377,23 +465,45 @@ mod cpal_backend {
                         }
                         let frames = data.len() / device_channels;
                         if device_channels == STEREO_CHANNELS {
-                            render_stereo_callback(
-                                &consumer,
-                                engine.as_mut(),
-                                &mut programs,
-                                data,
-                                frames,
-                            );
+                            if let Some(ref tel) = telemetry_rt {
+                                render_stereo_callback_instrumented(
+                                    &consumer,
+                                    engine.as_mut(),
+                                    &mut programs,
+                                    data,
+                                    frames,
+                                    tel,
+                                );
+                            } else {
+                                render_stereo_callback(
+                                    &consumer,
+                                    engine.as_mut(),
+                                    &mut programs,
+                                    data,
+                                    frames,
+                                );
+                            }
                         } else {
                             let max_frames = stereo_scratch.len() / STEREO_CHANNELS;
                             let safe_frames = frames.min(max_frames);
-                            render_stereo_callback(
-                                &consumer,
-                                engine.as_mut(),
-                                &mut programs,
-                                &mut stereo_scratch,
-                                safe_frames,
-                            );
+                            if let Some(ref tel) = telemetry_rt {
+                                render_stereo_callback_instrumented(
+                                    &consumer,
+                                    engine.as_mut(),
+                                    &mut programs,
+                                    &mut stereo_scratch,
+                                    safe_frames,
+                                    tel,
+                                );
+                            } else {
+                                render_stereo_callback(
+                                    &consumer,
+                                    engine.as_mut(),
+                                    &mut programs,
+                                    &mut stereo_scratch,
+                                    safe_frames,
+                                );
+                            }
                             write_interleaved_channels(
                                 &stereo_scratch,
                                 data,
@@ -403,6 +513,12 @@ mod cpal_backend {
                         }
                     },
                     move |err| {
+                        if let Some(ref tel) = telemetry_err {
+                            if matches!(err, cpal::StreamError::BufferUnderrun) {
+                                tel.record_backend_underrun();
+                            }
+                            tel.record_stream_error();
+                        }
                         running_err.store(false, Ordering::Release);
                         eprintln!("cpal audio stream error: {err}");
                     },
@@ -418,6 +534,7 @@ mod cpal_backend {
                 info,
                 running,
                 swap_slots,
+                telemetry,
                 reaper_stop,
                 reaper_tx: Some(reaper_tx),
                 reaper_thread: Some(reaper_thread),

@@ -4,6 +4,7 @@
 //! The `SynthEngine` trait is audio-thread-owned (`Send`, not `Sync`); MIDI
 //! events reach it through the lock-free SPSC ring in `rp-midi::spsc`.
 
+pub mod analysis;
 pub mod engine;
 pub mod null;
 pub mod output;
@@ -11,17 +12,20 @@ pub mod recovery;
 #[cfg(feature = "rustysynth")]
 pub mod rustysynth_backend;
 pub mod sf2;
+pub mod telemetry;
 
+pub use analysis::{AudioAnalysis, analyze_interleaved_stereo, format_db, linear_to_db};
 pub use engine::{ReleaseMode, SynthEngine};
 pub use null::NullSynth;
 #[cfg(feature = "audio-output")]
 pub use output::CpalAudioOutput;
 pub use output::{
     AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, NullAudioOutput,
-    render_stereo_callback,
+    render_stereo_callback, render_stereo_callback_instrumented,
 };
 pub use recovery::{
-    ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs, recover_all,
+    ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs,
+    pump_with_programs_and_observer, recover_all,
 };
 #[cfg(feature = "rustysynth")]
 pub use rustysynth_backend::{RustySynthConfig, RustySynthEngine, RustySynthError};
@@ -31,3 +35,4 @@ pub use sf2::{
     MAX_SF2_BYTES, SIDECAR_DIR, Sf2Error, Sf2Inspection, resolve_sidecar_soundfont,
     sha256_file_bounded, sha256_hex_bytes, validate_sf2_file, validate_sf2_reader,
 };
+pub use telemetry::{AudioTelemetry, AudioTelemetrySnapshot, HistogramSnapshot, LatencyHistogram};

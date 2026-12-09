@@ -163,16 +163,19 @@ fn apply_event<E: SynthEngine + ?Sized>(
     }
 }
 
-/// One audio-callback pump preserving active GM programs across `recover_all`.
-pub fn pump_with_programs<E: SynthEngine + ?Sized>(
+/// One audio-callback pump preserving active GM programs across `recover_all`,
+/// invoking `observer` for each valid `MidiEvent` applied on the RT thread.
+pub fn pump_with_programs_and_observer<E: SynthEngine + ?Sized>(
     consumer: &SpscConsumer,
     engine: &mut E,
     programs: &mut ProgramTable,
     max: usize,
+    observer: &mut impl FnMut(MidiEvent),
 ) -> PumpOutcome {
     let mut applied = 0;
     let mut saw_loss = false;
     applied += consumer.drain_limited(max, &mut |event| {
+        observer(event);
         apply_event(engine, Some(programs), event);
     });
     saw_loss |= consumer.lost() > 0;
@@ -182,11 +185,13 @@ pub fn pump_with_programs<E: SynthEngine + ?Sized>(
         if !consumer.closed() {
             programs.restore(engine);
             let post = consumer.drain_limited(max, &mut |event| {
+                observer(event);
                 apply_event(engine, Some(programs), event);
             });
             return PumpOutcome::Recovered(stats, post);
         }
         let post = consumer.drain_limited(max, &mut |event| {
+            observer(event);
             apply_event(engine, Some(programs), event);
         });
         let fin = finalize(engine);
@@ -198,6 +203,7 @@ pub fn pump_with_programs<E: SynthEngine + ?Sized>(
 
     if consumer.closed() {
         consumer.drain(&mut |event| {
+            observer(event);
             apply_event(engine, Some(programs), event);
         });
         let stats = finalize(engine);
@@ -205,6 +211,16 @@ pub fn pump_with_programs<E: SynthEngine + ?Sized>(
     }
 
     PumpOutcome::Applied(applied)
+}
+
+/// One audio-callback pump preserving active GM programs across `recover_all`.
+pub fn pump_with_programs<E: SynthEngine + ?Sized>(
+    consumer: &SpscConsumer,
+    engine: &mut E,
+    programs: &mut ProgramTable,
+    max: usize,
+) -> PumpOutcome {
+    pump_with_programs_and_observer(consumer, engine, programs, max, &mut |_| {})
 }
 
 /// Stateless convenience pump (preserves ADR 0008 signature for headless callers).

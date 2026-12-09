@@ -4,6 +4,7 @@ pub mod loopback;
 #[cfg(feature = "physical-midi")]
 pub mod midir_backend;
 pub mod spsc;
+pub mod velocity_profile;
 
 pub use error::MidiError;
 pub use inbound::MidiStats;
@@ -11,6 +12,7 @@ pub use loopback::LoopbackBackend;
 #[cfg(feature = "physical-midi")]
 pub use midir_backend::MidirBackend;
 pub use spsc::{RingStats, SpscConsumer, SpscProducer};
+pub use velocity_profile::{DynamicLevel, VelocityCollector, VelocityProfileSummary};
 
 use rp_core::MidiEvent;
 

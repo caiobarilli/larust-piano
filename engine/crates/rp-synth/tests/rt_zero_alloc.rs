@@ -11,14 +11,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rp_core::{
-    Channel, ControlValue, MidiEvent, MidiMessage, Note, Pedal, PitchBend, Program, TimestampUs,
-    Velocity,
+    Channel, Clock, ControlValue, MidiEvent, MidiMessage, MonotonicClock, Note, Pedal, PitchBend,
+    Program, TimestampUs, Velocity,
 };
 use rp_midi::spsc;
+use rp_synth::output::EngineSwapSlots;
 use rp_synth::rustysynth_backend::build_synthetic_test_sf2;
 use rp_synth::{
-    ProgramTable, ReleaseMode, RustySynthConfig, RustySynthEngine, SynthEngine, pump_with_programs,
-    recover_all,
+    AudioTelemetry, ProgramTable, ReleaseMode, RustySynthConfig, RustySynthEngine, SynthEngine,
+    pump_with_programs, recover_all, render_stereo_callback_instrumented,
 };
 
 #[global_allocator]
@@ -38,6 +39,19 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
     let (producer, consumer) = spsc::new(2048).expect("valid capacity");
     let mut programs = ProgramTable::new();
     let mut out = vec![0.0_f32; 4096 * 2];
+    let clock = MonotonicClock::new();
+    let telemetry = AudioTelemetry::new(clock.clone(), 48_000, 2);
+    let swap_slots = EngineSwapSlots::new();
+    let mut boxed_engine: Box<dyn SynthEngine> = Box::new(
+        RustySynthEngine::from_soundfont(
+            Arc::new(
+                rustysynth::SoundFont::new(&mut Cursor::new(build_synthetic_test_sf2()))
+                    .expect("synthetic sf2 loads"),
+            ),
+            RustySynthConfig::new(48_000),
+        )
+        .expect("synthesizer builds"),
+    );
 
     let ch0 = Channel::new(0).expect("valid");
     let ch9 = Channel::PERCUSSION;
@@ -47,6 +61,14 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
 
     // Warm up one render pass so any lazy std internals are settled.
     engine.render(&mut out[..128], 64);
+    render_stereo_callback_instrumented(
+        &consumer,
+        boxed_engine.as_mut(),
+        &mut programs,
+        &mut out[..128],
+        64,
+        &telemetry,
+    );
 
     // === CRITICAL SECTION: REAL-TIME AUDIO THREAD PATH (0 ALLOCATIONS ALLOWED) ===
     let before = dhat::HeapStats::get();
@@ -106,6 +128,27 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
     ));
     let _outcome = pump_with_programs(&consumer, &mut engine, &mut programs, 64);
 
+    // Exercise ADR 0012 Inc. 1 instrumented RT callback + EngineSwapSlots::try_swap_on_rt.
+    let _ = swap_slots.try_swap_on_rt(&mut boxed_engine);
+    let _ = producer.push(MidiEvent::new(
+        clock.now_us(),
+        MidiMessage::NoteOn {
+            channel: ch0,
+            note: c4,
+            velocity: vel,
+        },
+    ));
+    for frames in [1_usize, 17, 64, 256, 480, 512] {
+        render_stereo_callback_instrumented(
+            &consumer,
+            boxed_engine.as_mut(),
+            &mut programs,
+            &mut out[..frames * 2],
+            frames,
+            &telemetry,
+        );
+    }
+
     let after = dhat::HeapStats::get();
     // === END CRITICAL SECTION ===
 
@@ -118,6 +161,12 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
     assert_eq!(
         alloc_blocks, 0,
         "RT path allocated {alloc_blocks} blocks ({alloc_bytes} bytes) — forbidden by ADR 0011!"
+    );
+
+    let tel_snap = telemetry.snapshot();
+    assert!(
+        tel_snap.callbacks >= 6 && tel_snap.midi_events_observed >= 1,
+        "instrumented RT telemetry must record callbacks and MIDI events"
     );
 
     // Print measured worst-case recover_all/sweep latency (visible with --nocapture).

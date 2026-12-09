@@ -28,6 +28,7 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 20 | M2/R06 — Motor `rustysynth`, SF2 defensivo, `AudioOutput` e Freeplay | feito | PR #36 mergeado (`ff77250`). Validação prática no Windows (AKAI MPK Mini + MuseScore General SF2) abriu o GRILL 005. |
 | 21 | GRILL 005 — Robustez do motor de áudio e Freeplay (`ADR 0012`) | feito | Dossiê `dsp-for-vibecoders` + 2 rodadas Hydrogen (`Fourier` e `Pascal`); `ADR 0012` aprovado em 4 incrementos sequenciais (cada um sob autorização individual). |
 | 22 | Governança documental e i18n diferida (`ADR 0013`) | feito | ADRs operacionais em `fr` dentro de `.ai/adr/`; `README.md` e `.ai/fila.md` atualizados; tradução pública diferida para consolidação final sem desativar checks. |
+| 23 | `ADR 0012` — Incremento 1: Instrumentação e baseline | em curso | `AudioTelemetry` wait-free (0 alloc `dhat`, 116,7 ns/cb), `rp-audio-baseline` (FluidR3_GM + silence 10 s `0,163x`, 0 NaN/Inf/sub), `rp-midi-probe --velocity-profile`, `rp-freeplay --diag-baseline`. Relatório: `.ai/benchmarks/adr-0012-inc1-baseline.md`. Pendente: bancada física Windows (AKAI MPK Mini + `MuseScore_General.sf2`). |
 
 ## Melhorias em aberto
 
