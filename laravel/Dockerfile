@@ -29,6 +29,10 @@ RUN cargo build --release --locked
 FROM debian:trixie-slim AS runtime
 WORKDIR /app
 
+# Daily cache-bust epoch (passed by CI) ensures OS security upgrades (e.g. glibc)
+# are refreshed without invalidating the frontend-builder or rust-builder stages.
+ARG RUNTIME_APT_EPOCH=0
+
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates curl \
