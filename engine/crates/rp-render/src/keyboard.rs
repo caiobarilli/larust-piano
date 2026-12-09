@@ -45,6 +45,22 @@ pub struct KeyRect {
     pub h: f64,
 }
 
+impl KeyRect {
+    #[must_use]
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x <= self.x + self.w && y >= self.y && y <= self.y + self.h
+    }
+}
+
+/// Result of a pointer hit-test on [`KeyboardLayout`] (`ADR 0012` Décision 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyHit {
+    pub note: u8,
+    /// MIDI velocity (`1..=127`) derived from vertical Y inside the key
+    /// (top = soft `1`, bottom = loud `127`).
+    pub velocity: u8,
+}
+
 /// Keyboard geometry for an inclusive MIDI note range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardLayout {
@@ -140,6 +156,56 @@ impl KeyboardLayout {
             h: height,
         })
     }
+
+    /// Pure pointer hit-test in keyboard-local coordinates `(0..=width, 0..=height)`
+    /// (`ADR 0012` Décision 4):
+    /// - Black keys are tested before white keys so overlapping regions resolve
+    ///   to the raised black key.
+    /// - Velocity (`1..=127`) is derived from vertical Y within the hit key:
+    ///   top of the key = soft (`1`), bottom of the key = loud (`127`).
+    #[must_use]
+    pub fn hit_test(&self, x: f64, y: f64, width: f64, height: f64) -> Option<KeyHit> {
+        if width <= 0.0 || height <= 0.0 || x < 0.0 || y < 0.0 || x > width || y > height {
+            return None;
+        }
+        // Black keys first (drawn on top).
+        for note in self.low..=self.high {
+            if !is_black(note) {
+                continue;
+            }
+            if let Some(rect) = self.key_rect(note, width, height)
+                && rect.contains(x, y)
+            {
+                return Some(KeyHit {
+                    note,
+                    velocity: velocity_from_y(y, rect),
+                });
+            }
+        }
+        // White keys second.
+        for note in self.low..=self.high {
+            if is_black(note) {
+                continue;
+            }
+            if let Some(rect) = self.key_rect(note, width, height)
+                && rect.contains(x, y)
+            {
+                return Some(KeyHit {
+                    note,
+                    velocity: velocity_from_y(y, rect),
+                });
+            }
+        }
+        None
+    }
+}
+
+fn velocity_from_y(y: f64, rect: KeyRect) -> u8 {
+    if rect.h <= 0.0 {
+        return 64;
+    }
+    let t = ((y - rect.y) / rect.h).clamp(0.0, 1.0);
+    (1.0 + t * 126.0).round().clamp(1.0, 127.0) as u8
 }
 
 #[cfg(test)]
@@ -205,6 +271,52 @@ mod tests {
         assert!(active.is_active(60));
         active.release(60);
         assert!(!active.is_active(60));
+    }
+
+    #[test]
+    fn hit_test_prioritizes_black_keys_and_maps_vertical_y_to_velocity() {
+        let layout = KeyboardLayout::full_88();
+        let width = 1040.0; // 20 px per white key
+        let height = 200.0;
+
+        // C#4 (MIDI 61) overlaps C4 (60) and D4 (62) in the upper 62%.
+        let cs4 = layout.key_rect(61, width, height).unwrap();
+        let hit_top = layout
+            .hit_test(cs4.x + cs4.w * 0.5, cs4.y + 1.0, width, height)
+            .expect("black key top hit");
+        let hit_mid = layout
+            .hit_test(cs4.x + cs4.w * 0.5, cs4.y + cs4.h * 0.5, width, height)
+            .expect("black key mid hit");
+        let hit_bot = layout
+            .hit_test(cs4.x + cs4.w * 0.5, cs4.y + cs4.h - 0.5, width, height)
+            .expect("black key bottom hit");
+
+        assert_eq!(hit_top.note, 61);
+        assert_eq!(hit_mid.note, 61);
+        assert_eq!(hit_bot.note, 61);
+        assert!(hit_top.velocity < hit_mid.velocity);
+        assert!(hit_mid.velocity < hit_bot.velocity);
+        assert!(hit_top.velocity <= 4);
+        assert!(hit_bot.velocity >= 124);
+
+        // Below the black key, same X resolves to the white key underneath.
+        let hit_below = layout
+            .hit_test(cs4.x + 1.0, cs4.h + 20.0, width, height)
+            .expect("white key below black key");
+        assert!(!is_black(hit_below.note));
+
+        // White key C4 top vs bottom velocity.
+        let c4 = layout.key_rect(60, width, height).unwrap();
+        let w_top = layout.hit_test(c4.x + 2.0, 0.0, width, height).unwrap();
+        let w_bot = layout.hit_test(c4.x + 2.0, height, width, height).unwrap();
+        assert_eq!(w_top.note, 60);
+        assert_eq!(w_top.velocity, 1);
+        assert_eq!(w_bot.note, 60);
+        assert_eq!(w_bot.velocity, 127);
+
+        // Out-of-bounds returns None.
+        assert_eq!(layout.hit_test(-1.0, 50.0, width, height), None);
+        assert_eq!(layout.hit_test(50.0, height + 1.0, width, height), None);
     }
 }
 

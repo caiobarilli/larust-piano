@@ -1,9 +1,9 @@
 # Baseline Opérationnelle — ADR 0012 Incrément 1 (Instrumentation et Diagnostic)
 
-- **Date :** 2026-12-09
-- **Branche :** `feat/adr-0012-inc1-audio-baseline`
-- **Environnement mesuré :** Debian GNU/Linux 13 (WSL2, `x86_64`), build `--release`, Rust `1.100.1` (`unsafe_code = "forbid"`, zéro nouvelle dépendance).
-- **Statut global :** Mesures **headless** exécutées sur Debian ; **baseline physique Windows natif NON CONCLUE** (en attente d'exécution par le Maintainer avec l'AKAI MPK Mini et `MuseScore_General.sf2`).
+- **Date :** 2026-12-09 (consolidée après exécution Windows du Maintainer sur PR #38)
+- **Branches :** `feat/adr-0012-inc1-audio-baseline` (PR #38 mergeado) -> clôture consolidée dans `feat/adr-0012-inc2-freeplay-audio`
+- **Environnements mesurés :** Debian GNU/Linux 13 (WSL2, `x86_64`) et Windows natif (`--release`, sortie audio `LG IPS FULLHD`, 48 kHz, stéréo), Rust `1.100.1` (`unsafe_code = "forbid"`, zéro nouvelle dépendance).
+- **Statut global :** **Incrément 1 clôturé par autorisation du Maintainer** pour transition vers l'Incrément 2 ; mesures headless des deux SoundFonts (`FluidR3_GM.sf2` et `MuseScore_General.sf2`) complètes ; mesures physiques temps réel non collectées (`--live-audio`, `--diag-baseline` sans `Ctrl+C`, histogramme vélocité AKAI MPK Mini) **explicitement conservées comme pendantes** (aucune valeur inventée ; Casio 88 touches maintenu hors tension jusqu'à la validation finale).
 
 ## 1. Méthodologie
 
@@ -63,14 +63,34 @@
 - Coupure totale pour `vel <= 8` (`-inf dBFS`), confirmant empiriquement le seuil `NON_AUDIBLE = 1e-3` de `rustysynth 1.3.8`.
 - À `vel=64` (jeu normal), une note isolée plafonne à `-28,27 dBFS` / `-40,79 LUFS` (très faible à l'écoute), tandis que même 30 voix simultanées à `vel=127` restent à `-3,05 dBFS` avec `0` clipping.
 
-### 2.4 Silence prolongé 10 s et dénormaux (Reverb ON, 256 frames @ 48 kHz)
+### 2.4 Gain Staging — `MuseScore_General.sf2` (Windows natif, `--release`, 48 000 Hz)
 
-| SoundFont | `CPU_active` mean / p99 (us) | `CPU_silence` mean / p99 / max (us) | Ratio `silence/active` | `NaN / Inf / Subnormals` | Moyenne par seconde s1..s10 (us) |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `FluidR3_GM.sf2` | `108,89 / 147,05` | `17,78 / 28,39 / 52,42` | **`0,163x`** (< 1,20x) | `0 / 0 / 0` | `17,8, 18,5, 17,5, 17,9, 17,8, 18,0, 17,2, 18,0, 17,4, 17,7` |
-| `SyntheticTestSF2` | `24,85 / 34,76` | `17,19 / 25,23 / 98,21` | **`0,692x`** (< 1,20x) | `0 / 0 / 0` | `17,1, 17,1, 17,0, 17,5, 17,0, 17,7, 16,9, 16,4, 18,1, 17,1` |
+| Scénario | Peak mesuré (dBFS) | Clips / NaN / Inf / Subnormals | Écart vs `FluidR3_GM.sf2` |
+| --- | ---: | ---: | ---: |
+| C4 isolé `vel=1, 4, 8` | Silêncio (`-inf`) | `0 / 0 / 0 / 0` | Identique (`NON_AUDIBLE`) |
+| C4 isolé `vel=16` | `-57,83` | `0 / 0 / 0 / 0` | `-5,48 dB` |
+| C4 isolé `vel=32` | `-45,79` | `0 / 0 / 0 / 0` | `-5,48 dB` |
+| C4 isolé `vel=64` | `-33,75` | `0 / 0 / 0 / 0` | `-5,48 dB` |
+| **C4 isolé `vel=96`** | **`-47,09` (non monotonique)** | `0 / 0 / 0 / 0` | **`-25,87 dB`** |
+| C4 isolé `vel=112` | `-22,98` | `0 / 0 / 0 / 0` | `-4,43 dB` |
+| C4 isolé `vel=127` | `-20,80` | `0 / 0 / 0 / 0` | `-4,44 dB` |
+| Acorde 10 notas + sustain `vel=64` | `-24,91` | `0 / 0 / 0 / 0` | `-7,11 dB` |
+| **Acorde 10 notas + sustain `vel=100`** | **`-28,91` (non monotonique)** | `0 / 0 / 0 / 0` | **`-18,66 dB`** |
+| Acorde 10 notas + sustain `vel=127` | `-7,97` | `0 / 0 / 0 / 0` | `-1,90 dB` |
 
-### 2.5 Preuve de sécurité temps réel (`dhat`)
+**Analyse (`MuseScore_General.sf2` × `rustysynth 1.3.8`) :**
+- `rustysynth 1.3.8` écarte intégralement les modulateurs SF2 `pmod`/`imod` (`soundfont_parameters.rs:58,62`) et applique une courbe fixe `(vel/127)^2` + `0.4 * initial_attenuation` (`voice.rs:139-146`). La couche intermédiaire de `MuseScore_General.sf2` (`vel=96` sur C4, `vel=100` sur accord) produit un creux d'environ `-20 dB` sous `rustysynth`, alors que `FluidR3_GM.sf2` demeure 100 % monotonique.
+- **Observations pratiques Windows (Maintainer, sortie `LG IPS FULLHD`, 48 kHz stéréo) :** Freeplay produit du son mais volume très faible et latence perceptible ; le potentiomètre **K7** de l'AKAI MPK Mini agit sur le volume perçu (**hypothèse** : envoi probable de MIDI `CC 7` traité par `rustysynth` `synthesizer.rs:151`, à confirmer par capture du message MIDI effectivement reçu) ; l'irrégularité physique entre touches de l'AKAI MPK Mini relève du contrôleur matériel et n'est pas attribuée à un défaut du moteur.
+
+### 2.5 Silence prolongé 10 s et dénormaux (Reverb ON, 256 frames @ 48 kHz, budget 5 333,3 us)
+
+| SoundFont (plateforme) | `CPU_active` mean / max (us) | `CPU_silence` mean / p99 / max (us) | Ratio `silence/active` | `NaN / Inf / Subnormals` |
+| --- | ---: | ---: | ---: | ---: |
+| `MuseScore_General.sf2` (Windows natif) | `— / 10 641,40` | `15,48 / — / —` | **`0,082x`** (< 1,20x) | `0 / 0 / 0` |
+| `FluidR3_GM.sf2` (Debian WSL2) | `108,89 / 10 082,05` | `17,78 / 28,39 / 52,42` | **`0,163x`** (< 1,20x) | `0 / 0 / 0` |
+| `SyntheticTestSF2` (Debian WSL2) | `24,85 / 55,08` | `17,19 / 25,23 / 98,21` | **`0,692x`** (< 1,20x) | `0 / 0 / 0` |
+
+### 2.6 Preuve de sécurité temps réel (`dhat`)
 
 - `cargo test -p rp-synth --features rustysynth --test rt_zero_alloc --locked -- --nocapture` :
   - **0 allocation (`0 blocks`, `0 B`)** sur le chemin RT incluant `render_stereo_callback_instrumented`, `AudioTelemetry`, `EngineSwapSlots::try_swap_on_rt`, `pump_with_programs`, `recover_all` et `RustySynthEngine::render`.
@@ -94,9 +114,9 @@ cargo run --release -p rp-render --bin rp-freeplay --features midi --locked -- -
 cargo run --release -p rp-midi --bin rp-midi-probe --features physical-midi --locked -- --velocity-profile "MPK" --dynamic all --attacks 100
 ```
 
-## 4. Limites et Mesures Encore Pendantes
+## 4. Limites et Mesures Physiques Encore Pendantes (Non Inventées)
 
-- **`MuseScore_General.sf2` (SHA-256 `ee51d2c4b152...`) :** non mesuré sur Debian en raison d'une limitation de débit sur `ftp.osuosl.org` (~100 Ko/s) ; à exécuter localement via la commande 1 ci-dessus.
-- **Tampons WASAPI réels, latence interne avec `MidirBackend` + `sleep(500 us)` sous Windows, underruns backend et latence physique e2e :** pendants jusqu'à exécution sur la bancada Windows native.
-- **Histogramme de vélocité réelle AKAI MPK Mini (`N >= 100` × `pp/mf/ff`) :** pendant jusqu'à exécution de la commande 4 par le Maintainer.
-- **Validation Casio 88 touches :** réservée à la validation finale (`Incrément 4`).
+- **Tampons WASAPI réels, durée/intervalle callback live et `backend_underruns` (`--live-audio`) :** non collectés à ce stade (pendants).
+- **Latence interne live `MIDI -> SPSC -> WASAPI` (`rp-freeplay --diag-baseline`) :** interrompue par `Ctrl+C` avant exécution de `Drop` (rapport final non émis ; pendante — fermer par `X` / `Alt+F4` lors des prochaines mesures).
+- **Histogramme de vélocité brute AKAI MPK Mini (`N >= 100` × `pp/mf/ff`) :** non collecté à ce stade (pendant).
+- **Validation Casio 88 touches :** maintenu hors tension jusqu'à la validation finale (`Incrément 4`).

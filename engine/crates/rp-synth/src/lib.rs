@@ -20,8 +20,9 @@ pub use null::NullSynth;
 #[cfg(feature = "audio-output")]
 pub use output::CpalAudioOutput;
 pub use output::{
-    AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, NullAudioOutput,
-    render_stereo_callback, render_stereo_callback_instrumented,
+    AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, BIT_MIDI, BIT_MOUSE,
+    NoteSourceMask, NullAudioOutput, render_device_buffer_dual, render_stereo_callback,
+    render_stereo_callback_dual, render_stereo_callback_instrumented,
 };
 pub use recovery::{
     ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs,

@@ -6,13 +6,102 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use rp_core::{MidiEvent, MidiMessage, Pedal};
 use rp_midi::spsc::SpscConsumer;
 
 use crate::engine::SynthEngine;
 use crate::recovery::{
-    ProgramTable, PumpOutcome, pump_with_programs, pump_with_programs_and_observer,
+    ProgramTable, PumpOutcome, pump_with_programs, pump_with_programs_and_observer, recover_all,
 };
 use crate::telemetry::AudioTelemetry;
+
+/// Bitmask flag for notes held by a physical MIDI controller (`ADR 0012` Inc. 2).
+pub const BIT_MIDI: u8 = 0x01;
+/// Bitmask flag for notes held by the virtual keyboard mouse interaction (`ADR 0012` Inc. 2).
+pub const BIT_MOUSE: u8 = 0x02;
+
+/// Zero-allocation per-note source mask (`[u8; 128]`) merging physical MIDI and
+/// virtual mouse input on the same synthesizer channel without premature `NoteOff`
+/// when both sources hold the same key (`ADR 0012` Décision 1).
+#[derive(Debug, Clone)]
+pub struct NoteSourceMask {
+    bits: [u8; 128],
+}
+
+impl Default for NoteSourceMask {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NoteSourceMask {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { bits: [0; 128] }
+    }
+
+    pub fn clear(&mut self) {
+        self.bits = [0; 128];
+    }
+
+    #[must_use]
+    pub const fn bits_for(&self, note: u8) -> u8 {
+        if note < 128 {
+            self.bits[note as usize]
+        } else {
+            0
+        }
+    }
+
+    /// Applies one `MidiEvent` tagged with `source_bit` (`BIT_MIDI` or `BIT_MOUSE`)
+    /// to `engine` and `programs`, suppressing `note_off` while another source still
+    /// holds the same note.
+    pub fn apply_event<E: SynthEngine + ?Sized>(
+        &mut self,
+        engine: &mut E,
+        programs: &mut ProgramTable,
+        event: MidiEvent,
+        source_bit: u8,
+    ) {
+        match event.message.normalize() {
+            MidiMessage::NoteOn {
+                channel,
+                note,
+                velocity,
+            } => {
+                self.bits[note.as_usize()] |= source_bit;
+                engine.note_on(channel, note, velocity);
+            }
+            MidiMessage::NoteOff { channel, note, .. } => {
+                let idx = note.as_usize();
+                self.bits[idx] &= !source_bit;
+                if self.bits[idx] == 0 {
+                    engine.note_off(channel, note);
+                }
+            }
+            MidiMessage::ControlChange {
+                channel,
+                controller,
+                value,
+            } => {
+                if matches!(
+                    controller,
+                    Pedal::CC_ALL_SOUND_OFF | Pedal::CC_ALL_NOTES_OFF
+                ) {
+                    self.clear();
+                }
+                engine.control_change(channel, controller, value);
+            }
+            MidiMessage::ProgramChange { channel, program } => {
+                programs.set(channel, program);
+                engine.program_change(channel, program);
+            }
+            MidiMessage::PitchBend { channel, value } => {
+                engine.pitch_bend(channel, value);
+            }
+        }
+    }
+}
 
 const STEREO_CHANNELS: usize = 2;
 #[cfg(feature = "audio-output")]
@@ -153,6 +242,156 @@ pub fn render_stereo_callback_instrumented(
     );
 }
 
+fn pump_tagged_ring(
+    consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    mask: &mut NoteSourceMask,
+    source_bit: u8,
+    telemetry: Option<(&AudioTelemetry, rp_core::TimestampUs)>,
+) -> bool {
+    let mut recovered = false;
+    consumer.drain_limited(MAX_EVENTS_PER_CALLBACK, &mut |event| {
+        if let Some((tel, start_ts)) = telemetry {
+            tel.record_midi_event_latency(event.timestamp_us, start_ts);
+        }
+        mask.apply_event(engine, programs, event, source_bit);
+    });
+    if consumer.lost() > 0 {
+        let _ = recover_all(consumer, engine);
+        mask.clear();
+        programs.restore(engine);
+        recovered = true;
+    }
+    recovered
+}
+
+/// Renders `frames` of interleaved stereo `f32` audio from dual SPSC rings
+/// (`midi_consumer` + `ui_consumer`) sharing one channel via [`NoteSourceMask`]
+/// (`BIT_MIDI | BIT_MOUSE`), with optional wait-free [`AudioTelemetry`] (`ADR 0012` Inc. 2).
+/// Zero heap allocations.
+#[allow(clippy::too_many_arguments)]
+pub fn render_stereo_callback_dual(
+    midi_consumer: &SpscConsumer,
+    ui_consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    mask: &mut NoteSourceMask,
+    out_interleaved: &mut [f32],
+    frames: usize,
+    telemetry: Option<&AudioTelemetry>,
+) {
+    let start_ts = telemetry.map(AudioTelemetry::now_us);
+    let required = frames.saturating_mul(STEREO_CHANNELS);
+    if out_interleaved.len() < required {
+        out_interleaved.fill(0.0);
+        if let (Some(tel), Some(st)) = (telemetry, start_ts) {
+            let dur_us = tel.now_us().saturating_sub(st);
+            let m = midi_consumer.stats();
+            let u = ui_consumer.stats();
+            tel.record_callback(
+                frames,
+                dur_us,
+                st.as_micros(),
+                m.dropped.saturating_add(u.dropped),
+                m.lost.saturating_add(u.lost),
+                false,
+            );
+        }
+        return;
+    }
+
+    let tel_pair = telemetry.zip(start_ts);
+    let rec_midi = pump_tagged_ring(midi_consumer, engine, programs, mask, BIT_MIDI, tel_pair);
+    let rec_ui = pump_tagged_ring(ui_consumer, engine, programs, mask, BIT_MOUSE, tel_pair);
+    engine.render(&mut out_interleaved[..required], frames);
+
+    if let (Some(tel), Some(st)) = (telemetry, start_ts) {
+        let dur_us = tel.now_us().saturating_sub(st);
+        let m = midi_consumer.stats();
+        let u = ui_consumer.stats();
+        tel.record_callback(
+            frames,
+            dur_us,
+            st.as_micros(),
+            m.dropped.saturating_add(u.dropped),
+            m.lost.saturating_add(u.lost),
+            rec_midi || rec_ui,
+        );
+    }
+}
+
+/// Renders an arbitrary device channel count buffer using sub-blocking when
+/// `frames > stereo_scratch.len() / 2`, eliminating silent truncation on
+/// oversized non-stereo buffers (`ADR 0012` Inc. 2). Zero heap allocations.
+#[allow(clippy::too_many_arguments)]
+pub fn render_device_buffer_dual(
+    midi_consumer: &SpscConsumer,
+    ui_consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    mask: &mut NoteSourceMask,
+    stereo_scratch: &mut [f32],
+    device_out: &mut [f32],
+    frames: usize,
+    device_channels: usize,
+    telemetry: Option<&AudioTelemetry>,
+) {
+    if device_channels == 0 || frames == 0 {
+        device_out.fill(0.0);
+        return;
+    }
+    if device_channels == STEREO_CHANNELS {
+        render_stereo_callback_dual(
+            midi_consumer,
+            ui_consumer,
+            engine,
+            programs,
+            mask,
+            device_out,
+            frames,
+            telemetry,
+        );
+        return;
+    }
+
+    let start_ts = telemetry.map(AudioTelemetry::now_us);
+    let tel_pair = telemetry.zip(start_ts);
+    let rec_midi = pump_tagged_ring(midi_consumer, engine, programs, mask, BIT_MIDI, tel_pair);
+    let rec_ui = pump_tagged_ring(ui_consumer, engine, programs, mask, BIT_MOUSE, tel_pair);
+
+    let max_chunk = (stereo_scratch.len() / STEREO_CHANNELS).max(1);
+    let mut offset = 0;
+    while offset < frames {
+        let chunk = (frames - offset).min(max_chunk);
+        let stereo_len = chunk * STEREO_CHANNELS;
+        engine.render(&mut stereo_scratch[..stereo_len], chunk);
+        let dst_start = offset * device_channels;
+        let dst_end = (dst_start + chunk * device_channels).min(device_out.len());
+        write_interleaved_channels(
+            &stereo_scratch[..stereo_len],
+            &mut device_out[dst_start..dst_end],
+            chunk,
+            device_channels,
+        );
+        offset += chunk;
+    }
+
+    if let (Some(tel), Some(st)) = (telemetry, start_ts) {
+        let dur_us = tel.now_us().saturating_sub(st);
+        let m = midi_consumer.stats();
+        let u = ui_consumer.stats();
+        tel.record_callback(
+            frames,
+            dur_us,
+            st.as_micros(),
+            m.dropped.saturating_add(u.dropped),
+            m.lost.saturating_add(u.lost),
+            rec_midi || rec_ui,
+        );
+    }
+}
+
 /// Adapts interleaved stereo `f32` samples into an arbitrary device channel count
 /// without allocating (pre-sized `stereo_scratch` must hold `frames * 2`).
 pub fn write_interleaved_channels(
@@ -196,8 +435,10 @@ pub struct NullAudioOutput {
     info: AudioDeviceInfo,
     running: AtomicBool,
     consumer: SpscConsumer,
+    ui_consumer: Option<SpscConsumer>,
     engine: Mutex<Box<dyn SynthEngine>>,
     programs: Mutex<ProgramTable>,
+    mask: Mutex<NoteSourceMask>,
 }
 
 impl NullAudioOutput {
@@ -212,21 +453,62 @@ impl NullAudioOutput {
             },
             running: AtomicBool::new(true),
             consumer,
+            ui_consumer: None,
             engine: Mutex::new(engine),
             programs: Mutex::new(ProgramTable::new()),
+            mask: Mutex::new(NoteSourceMask::new()),
+        }
+    }
+
+    /// Creates a headless [`NullAudioOutput`] retaining both real SPSC consumers
+    /// (`midi` + `ui`) so fallback paths never drop or close the live rings (`ADR 0012` Inc. 2).
+    #[must_use]
+    pub fn new_dual(
+        midi_consumer: SpscConsumer,
+        ui_consumer: SpscConsumer,
+        engine: Box<dyn SynthEngine>,
+    ) -> Self {
+        let sample_rate = engine.sample_rate();
+        Self {
+            info: AudioDeviceInfo {
+                name: "NullAudioOutput (headless)".to_string(),
+                sample_rate,
+                channels: 2,
+            },
+            running: AtomicBool::new(true),
+            consumer: midi_consumer,
+            ui_consumer: Some(ui_consumer),
+            engine: Mutex::new(engine),
+            programs: Mutex::new(ProgramTable::new()),
+            mask: Mutex::new(NoteSourceMask::new()),
         }
     }
 
     /// Manually pumps one audio block in headless tests (`out.len() == frames * 2`).
     pub fn render_block(&self, out_interleaved: &mut [f32], frames: usize) {
-        if let (Ok(mut engine), Ok(mut programs)) = (self.engine.lock(), self.programs.lock()) {
-            render_stereo_callback(
-                &self.consumer,
-                engine.as_mut(),
-                &mut programs,
-                out_interleaved,
-                frames,
-            );
+        if let (Ok(mut engine), Ok(mut programs), Ok(mut mask)) =
+            (self.engine.lock(), self.programs.lock(), self.mask.lock())
+        {
+            if let Some(ref ui_consumer) = self.ui_consumer {
+                render_stereo_callback_dual(
+                    &self.consumer,
+                    ui_consumer,
+                    engine.as_mut(),
+                    &mut programs,
+                    &mut mask,
+                    out_interleaved,
+                    frames,
+                    None,
+                );
+            } else {
+                render_stereo_callback(
+                    &self.consumer,
+                    engine.as_mut(),
+                    &mut programs,
+                    out_interleaved,
+                    frames,
+                );
+            }
         } else {
             out_interleaved.fill(0.0);
         }
@@ -254,10 +536,15 @@ impl AudioOutput for NullAudioOutput {
     }
 }
 
-/// Lock-free / non-blocking engine handoff slots used by the RT callback so old
-/// engines (`RustySynthEngine` / `Arc<SoundFont>`) are dropped on a background
-/// reaper thread rather than on the OS audio callback (`ADR 0011` item 1.3).
+/// Non-blocking engine handoff slots used by the RT callback so old engines
+/// (`RustySynthEngine` / `Arc<SoundFont>`) are dropped on a background reaper
+/// thread rather than on the OS audio callback (`ADR 0011` item 1.3, `ADR 0012` item 6).
+///
+/// Uses an `AtomicBool` fast-path (`has_pending`) to avoid touching any mutex in
+/// steady state. Because `Mutex::try_lock` is still used when a swap is pending,
+/// this path is explicitly documented as **non-blocking** (not strictly lock-free).
 pub struct EngineSwapSlots {
+    has_pending: AtomicBool,
     pending_next: Mutex<Option<Box<dyn SynthEngine>>>,
     retired: Mutex<Option<Box<dyn SynthEngine>>>,
 }
@@ -266,6 +553,7 @@ impl EngineSwapSlots {
     #[must_use]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
+            has_pending: AtomicBool::new(false),
             pending_next: Mutex::new(None),
             retired: Mutex::new(None),
         })
@@ -278,18 +566,24 @@ impl EngineSwapSlots {
             .lock()
             .map_err(|_| AudioOutputError::ReaperUnavailable)?;
         let stale = guard.replace(next);
+        self.has_pending.store(true, Ordering::Release);
         drop(guard);
         drop(stale);
         Ok(())
     }
 
-    /// Non-blocking RT poll: swaps in a staged engine only if both `try_lock`s
-    /// succeed and `retired` is empty (never blocks, never drops on RT thread).
+    /// Non-blocking RT poll: checks `has_pending` atomically first (zero mutex
+    /// access in steady state), and swaps in a staged engine only if both
+    /// `try_lock`s succeed and `retired` is empty (never blocks, never drops on RT).
     pub fn try_swap_on_rt(&self, current: &mut Box<dyn SynthEngine>) -> bool {
+        if !self.has_pending.load(Ordering::Acquire) {
+            return false;
+        }
         let Ok(mut next_guard) = self.pending_next.try_lock() else {
             return false;
         };
         if next_guard.is_none() {
+            self.has_pending.store(false, Ordering::Release);
             return false;
         }
         let Ok(mut retired_guard) = self.retired.try_lock() else {
@@ -301,6 +595,7 @@ impl EngineSwapSlots {
         if let Some(next) = next_guard.take() {
             let old = std::mem::replace(current, next);
             *retired_guard = Some(old);
+            self.has_pending.store(false, Ordering::Release);
             return true;
         }
         false
@@ -333,8 +628,8 @@ mod cpal_backend {
 
     use super::{
         AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, DEFAULT_BUFFER_FRAMES,
-        EngineSwapSlots, STEREO_CHANNELS, render_stereo_callback,
-        render_stereo_callback_instrumented, write_interleaved_channels,
+        EngineSwapSlots, NoteSourceMask, STEREO_CHANNELS, render_device_buffer_dual,
+        render_stereo_callback, render_stereo_callback_instrumented, write_interleaved_channels,
     };
     use crate::engine::SynthEngine;
     use crate::recovery::ProgramTable;
@@ -372,6 +667,224 @@ mod cpal_backend {
             telemetry: Arc<AudioTelemetry>,
         ) -> Result<Self, AudioOutputError> {
             Self::open_default_inner(consumer, initial_engine, config, Some(telemetry))
+        }
+
+        /// Opens the default OS audio output with dual SPSC rings (`midi` + `ui`)
+        /// merged via [`NoteSourceMask`] and multichannel sub-blocking (`ADR 0012` Inc. 2).
+        ///
+        /// On failure, returns `(AudioOutputError, midi_consumer, ui_consumer)` so
+        /// the caller can fall back to [`NullAudioOutput::new_dual`] without losing
+        /// the live ring consumers.
+        pub fn open_default_dual(
+            midi_consumer: SpscConsumer,
+            ui_consumer: SpscConsumer,
+            initial_engine: Box<dyn SynthEngine>,
+            config: AudioOutputConfig,
+            telemetry: Option<Arc<AudioTelemetry>>,
+        ) -> Result<Self, (AudioOutputError, SpscConsumer, SpscConsumer)> {
+            let host = cpal::default_host();
+            let Some(device) = host.default_output_device() else {
+                return Err((
+                    AudioOutputError::NoDefaultDevice,
+                    midi_consumer,
+                    ui_consumer,
+                ));
+            };
+
+            let name = device
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| "Default Output Device".to_string());
+
+            let default_cfg = match device.default_output_config() {
+                Ok(cfg) => cfg,
+                Err(err) => {
+                    return Err((
+                        AudioOutputError::UnsupportedFormat(err.to_string()),
+                        midi_consumer,
+                        ui_consumer,
+                    ));
+                }
+            };
+
+            if default_cfg.sample_format() != SampleFormat::F32 {
+                return Err((
+                    AudioOutputError::UnsupportedFormat(format!(
+                        "expected f32 output format, got {:?}",
+                        default_cfg.sample_format()
+                    )),
+                    midi_consumer,
+                    ui_consumer,
+                ));
+            }
+
+            let negotiated_sr = choose_sample_rate(&device, config.preferred_sample_rate)
+                .unwrap_or(default_cfg.sample_rate());
+            let channels = default_cfg.channels().max(1);
+
+            let stream_config = StreamConfig {
+                channels,
+                sample_rate: negotiated_sr,
+                buffer_size: config
+                    .buffer_frames
+                    .map_or(BufferSize::Default, BufferSize::Fixed),
+            };
+
+            let info = AudioDeviceInfo {
+                name,
+                sample_rate: negotiated_sr,
+                channels,
+            };
+            if let Some(ref tel) = telemetry {
+                tel.set_stream_format(negotiated_sr, channels);
+            }
+            let telemetry_rt = telemetry.clone();
+            let telemetry_err = telemetry.clone();
+
+            let running = Arc::new(AtomicBool::new(true));
+            let running_err = Arc::clone(&running);
+            let swap_slots = EngineSwapSlots::new();
+            let swap_rt = Arc::clone(&swap_slots);
+            let swap_reaper = Arc::clone(&swap_slots);
+
+            let reaper_stop = Arc::new(AtomicBool::new(false));
+            let reaper_stop_bg = Arc::clone(&reaper_stop);
+            let (reaper_tx, reaper_rx) = mpsc::sync_channel::<()>(4);
+            let reaper_notify = reaper_tx.clone();
+
+            let reaper_thread = match thread::Builder::new()
+                .name("rp-audio-reaper".to_string())
+                .spawn(move || {
+                    while !reaper_stop_bg.load(Ordering::Acquire) {
+                        let _ = reaper_rx.recv_timeout(Duration::from_millis(50));
+                        swap_reaper.reap_retired();
+                    }
+                    swap_reaper.reap_retired();
+                }) {
+                Ok(handle) => handle,
+                Err(err) => {
+                    return Err((
+                        AudioOutputError::StreamBuild(err.to_string()),
+                        midi_consumer,
+                        ui_consumer,
+                    ));
+                }
+            };
+
+            let mut engine = initial_engine;
+            let mut programs = ProgramTable::new();
+            let mut mask = NoteSourceMask::new();
+            let mut stereo_scratch = vec![0.0_f32; DEFAULT_BUFFER_FRAMES * STEREO_CHANNELS];
+            let device_channels = usize::from(channels);
+
+            struct ConsumerReturnGuard {
+                consumer: Option<SpscConsumer>,
+                slot: Arc<std::sync::Mutex<Option<SpscConsumer>>>,
+            }
+            impl Drop for ConsumerReturnGuard {
+                fn drop(&mut self) {
+                    if let (Some(c), Ok(mut g)) = (self.consumer.take(), self.slot.lock()) {
+                        *g = Some(c);
+                    }
+                }
+            }
+
+            let midi_slot = Arc::new(std::sync::Mutex::new(None));
+            let ui_slot = Arc::new(std::sync::Mutex::new(None));
+            let midi_guard = ConsumerReturnGuard {
+                consumer: Some(midi_consumer),
+                slot: Arc::clone(&midi_slot),
+            };
+            let ui_guard = ConsumerReturnGuard {
+                consumer: Some(ui_consumer),
+                slot: Arc::clone(&ui_slot),
+            };
+
+            let stream = match device.build_output_stream(
+                &stream_config,
+                move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                    if swap_rt.try_swap_on_rt(&mut engine) {
+                        let _ = reaper_notify.try_send(());
+                    }
+                    let (Some(mc), Some(uc)) =
+                        (midi_guard.consumer.as_ref(), ui_guard.consumer.as_ref())
+                    else {
+                        data.fill(0.0);
+                        return;
+                    };
+                    let frames = data.len() / device_channels;
+                    render_device_buffer_dual(
+                        mc,
+                        uc,
+                        engine.as_mut(),
+                        &mut programs,
+                        &mut mask,
+                        &mut stereo_scratch,
+                        data,
+                        frames,
+                        device_channels,
+                        telemetry_rt.as_deref(),
+                    );
+                },
+                move |err| {
+                    if let Some(ref tel) = telemetry_err {
+                        if matches!(err, cpal::StreamError::BufferUnderrun) {
+                            tel.record_backend_underrun();
+                        }
+                        tel.record_stream_error();
+                    }
+                    running_err.store(false, Ordering::Release);
+                    eprintln!("cpal audio stream error: {err}");
+                },
+                None,
+            ) {
+                Ok(stream) => stream,
+                Err(err) => {
+                    reaper_stop.store(true, Ordering::Release);
+                    let _ = reaper_tx.try_send(());
+                    let _ = reaper_thread.join();
+                    let mc = midi_slot
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.take())
+                        .expect("midi consumer returned on build failure");
+                    let uc = ui_slot
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.take())
+                        .expect("ui consumer returned on build failure");
+                    return Err((AudioOutputError::StreamBuild(err.to_string()), mc, uc));
+                }
+            };
+
+            if let Err(err) = stream.play() {
+                drop(stream);
+                reaper_stop.store(true, Ordering::Release);
+                let _ = reaper_tx.try_send(());
+                let _ = reaper_thread.join();
+                let mc = midi_slot
+                    .lock()
+                    .ok()
+                    .and_then(|mut g| g.take())
+                    .expect("midi consumer returned on play failure");
+                let uc = ui_slot
+                    .lock()
+                    .ok()
+                    .and_then(|mut g| g.take())
+                    .expect("ui consumer returned on play failure");
+                return Err((AudioOutputError::StreamPlay(err.to_string()), mc, uc));
+            }
+
+            Ok(Self {
+                info,
+                running,
+                swap_slots,
+                telemetry,
+                reaper_stop,
+                reaper_tx: Some(reaper_tx),
+                reaper_thread: Some(reaper_thread),
+                _stream: stream,
+            })
         }
 
         #[must_use]
@@ -484,32 +997,43 @@ mod cpal_backend {
                                 );
                             }
                         } else {
-                            let max_frames = stereo_scratch.len() / STEREO_CHANNELS;
-                            let safe_frames = frames.min(max_frames);
-                            if let Some(ref tel) = telemetry_rt {
-                                render_stereo_callback_instrumented(
-                                    &consumer,
-                                    engine.as_mut(),
-                                    &mut programs,
-                                    &mut stereo_scratch,
-                                    safe_frames,
-                                    tel,
+                            let max_frames = (stereo_scratch.len() / STEREO_CHANNELS).max(1);
+                            let mut offset = 0;
+                            while offset < frames {
+                                let chunk = (frames - offset).min(max_frames);
+                                let stereo_len = chunk * STEREO_CHANNELS;
+                                if offset == 0 {
+                                    if let Some(ref tel) = telemetry_rt {
+                                        render_stereo_callback_instrumented(
+                                            &consumer,
+                                            engine.as_mut(),
+                                            &mut programs,
+                                            &mut stereo_scratch[..stereo_len],
+                                            chunk,
+                                            tel,
+                                        );
+                                    } else {
+                                        render_stereo_callback(
+                                            &consumer,
+                                            engine.as_mut(),
+                                            &mut programs,
+                                            &mut stereo_scratch[..stereo_len],
+                                            chunk,
+                                        );
+                                    }
+                                } else {
+                                    engine.render(&mut stereo_scratch[..stereo_len], chunk);
+                                }
+                                let dst_start = offset * device_channels;
+                                let dst_end = (dst_start + chunk * device_channels).min(data.len());
+                                write_interleaved_channels(
+                                    &stereo_scratch[..stereo_len],
+                                    &mut data[dst_start..dst_end],
+                                    chunk,
+                                    device_channels,
                                 );
-                            } else {
-                                render_stereo_callback(
-                                    &consumer,
-                                    engine.as_mut(),
-                                    &mut programs,
-                                    &mut stereo_scratch,
-                                    safe_frames,
-                                );
+                                offset += chunk;
                             }
-                            write_interleaved_channels(
-                                &stereo_scratch,
-                                data,
-                                safe_frames,
-                                device_channels,
-                            );
                         }
                     },
                     move |err| {
@@ -594,8 +1118,8 @@ mod tests {
     use rp_midi::spsc;
 
     use super::{
-        AudioOutput, EngineSwapSlots, NullAudioOutput, render_stereo_callback,
-        write_interleaved_channels,
+        AudioOutput, BIT_MIDI, BIT_MOUSE, EngineSwapSlots, NoteSourceMask, NullAudioOutput,
+        render_device_buffer_dual, render_stereo_callback, write_interleaved_channels,
     };
     use crate::null::NullSynth;
     use crate::recovery::ProgramTable;
@@ -685,5 +1209,76 @@ mod tests {
         let mut out = vec![0.0_f32; 64 * 2];
         render_stereo_callback(&consumer, &mut engine, &mut programs, &mut out, 64);
         assert_eq!(programs.get(ch0), prog);
+    }
+
+    #[test]
+    fn note_source_mask_merges_midi_and_mouse_without_premature_note_off() {
+        let mut engine = NullSynth::new(48_000);
+        let mut programs = ProgramTable::new();
+        let mut mask = NoteSourceMask::new();
+        let ch0 = Channel::new(0).unwrap();
+        let c4 = Note::new(60).unwrap();
+        let v100 = Velocity::new(100).unwrap();
+
+        let on = MidiEvent::new(
+            TimestampUs::from_micros(1),
+            MidiMessage::NoteOn {
+                channel: ch0,
+                note: c4,
+                velocity: v100,
+            },
+        );
+        let off = MidiEvent::new(
+            TimestampUs::from_micros(2),
+            MidiMessage::NoteOff {
+                channel: ch0,
+                note: c4,
+                velocity: Velocity::new(0).unwrap(),
+            },
+        );
+
+        mask.apply_event(&mut engine, &mut programs, on, BIT_MIDI);
+        mask.apply_event(&mut engine, &mut programs, on, BIT_MOUSE);
+        assert_eq!(mask.bits_for(60), BIT_MIDI | BIT_MOUSE);
+
+        // Releasing mouse while MIDI still holds C4 must NOT send note_off.
+        mask.apply_event(&mut engine, &mut programs, off, BIT_MOUSE);
+        assert_eq!(mask.bits_for(60), BIT_MIDI);
+        assert_eq!(engine.counters().1, 0);
+
+        // Releasing MIDI clears the last bit and sends note_off.
+        mask.apply_event(&mut engine, &mut programs, off, BIT_MIDI);
+        assert_eq!(mask.bits_for(60), 0);
+        assert_eq!(engine.counters().1, 1);
+    }
+
+    #[test]
+    fn render_device_buffer_dual_sub_blocks_oversized_multichannel_buffers() {
+        let (_mp, mc) = spsc::new(16).expect("valid");
+        let (_up, uc) = spsc::new(16).expect("valid");
+        let mut engine = NullSynth::new(48_000);
+        let mut programs = ProgramTable::new();
+        let mut mask = NoteSourceMask::new();
+
+        // Scratch holds only 64 stereo frames, but device asks for 200 quad frames.
+        let mut scratch = vec![0.0_f32; 64 * 2];
+        let mut device_out = vec![1.0_f32; 200 * 4];
+        render_device_buffer_dual(
+            &mc,
+            &uc,
+            &mut engine,
+            &mut programs,
+            &mut mask,
+            &mut scratch,
+            &mut device_out,
+            200,
+            4,
+            None,
+        );
+        assert!(
+            device_out.iter().all(|&s| s == 0.0),
+            "all 200 frames must be rendered via sub-blocking without truncation"
+        );
+        assert_eq!(engine.counters().3, 200);
     }
 }

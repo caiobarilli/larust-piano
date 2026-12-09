@@ -6,5 +6,5 @@
 pub mod keyboard;
 
 pub use keyboard::{
-    ActiveNotes, HIGH_C8, KeyRect, KeyboardLayout, LOW_A0, is_black, note_name_english,
+    ActiveNotes, HIGH_C8, KeyHit, KeyRect, KeyboardLayout, LOW_A0, is_black, note_name_english,
 };

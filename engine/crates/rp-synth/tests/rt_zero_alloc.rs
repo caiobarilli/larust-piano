@@ -18,8 +18,9 @@ use rp_midi::spsc;
 use rp_synth::output::EngineSwapSlots;
 use rp_synth::rustysynth_backend::build_synthetic_test_sf2;
 use rp_synth::{
-    AudioTelemetry, ProgramTable, ReleaseMode, RustySynthConfig, RustySynthEngine, SynthEngine,
-    pump_with_programs, recover_all, render_stereo_callback_instrumented,
+    AudioTelemetry, NoteSourceMask, ProgramTable, ReleaseMode, RustySynthConfig, RustySynthEngine,
+    SynthEngine, pump_with_programs, recover_all, render_device_buffer_dual,
+    render_stereo_callback_dual, render_stereo_callback_instrumented,
 };
 
 #[global_allocator]
@@ -37,8 +38,12 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
         .expect("synthesizer builds");
 
     let (producer, consumer) = spsc::new(2048).expect("valid capacity");
+    let (ui_producer, ui_consumer) = spsc::new(2048).expect("valid capacity");
     let mut programs = ProgramTable::new();
+    let mut mask = NoteSourceMask::new();
     let mut out = vec![0.0_f32; 4096 * 2];
+    let mut scratch_small = vec![0.0_f32; 64 * 2];
+    let mut quad_out = vec![0.0_f32; 200 * 4];
     let clock = MonotonicClock::new();
     let telemetry = AudioTelemetry::new(clock.clone(), 48_000, 2);
     let swap_slots = EngineSwapSlots::new();
@@ -148,6 +153,54 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
             &telemetry,
         );
     }
+
+    // Exercise ADR 0012 Inc. 2 dual-SPSC + NoteSourceMask + multichannel sub-blocking.
+    let _ = producer.push(MidiEvent::new(
+        clock.now_us(),
+        MidiMessage::NoteOn {
+            channel: ch0,
+            note: c4,
+            velocity: vel,
+        },
+    ));
+    let _ = ui_producer.push(MidiEvent::new(
+        clock.now_us(),
+        MidiMessage::NoteOn {
+            channel: ch0,
+            note: c4,
+            velocity: vel,
+        },
+    ));
+    render_stereo_callback_dual(
+        &consumer,
+        &ui_consumer,
+        boxed_engine.as_mut(),
+        &mut programs,
+        &mut mask,
+        &mut out[..256 * 2],
+        256,
+        Some(&telemetry),
+    );
+    let _ = ui_producer.push(MidiEvent::new(
+        clock.now_us(),
+        MidiMessage::NoteOff {
+            channel: ch0,
+            note: c4,
+            velocity: Velocity::new(0).expect("v"),
+        },
+    ));
+    render_device_buffer_dual(
+        &consumer,
+        &ui_consumer,
+        boxed_engine.as_mut(),
+        &mut programs,
+        &mut mask,
+        &mut scratch_small,
+        &mut quad_out,
+        200,
+        4,
+        Some(&telemetry),
+    );
 
     let after = dhat::HeapStats::get();
     // === END CRITICAL SECTION ===
