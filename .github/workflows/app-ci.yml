@@ -158,6 +158,12 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # audit-check creates a GitHub check run when it has findings/warnings
+    # (e.g. yanked crates); the default push-event token lacks `checks: write`
+    # in this org (see pitfall #5). Scoped to this job only, matching engine-security.
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
