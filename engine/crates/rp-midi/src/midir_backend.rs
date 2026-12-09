@@ -235,7 +235,6 @@ impl MidirDirectInput {
             Ok(connection) => Ok(Self { connection }),
             Err(err) => {
                 let msg = err.to_string();
-                drop(err);
                 let returned_producer = return_slot
                     .lock()
                     .ok()
