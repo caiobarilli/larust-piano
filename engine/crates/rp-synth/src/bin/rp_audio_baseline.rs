@@ -21,9 +21,9 @@ use rp_core::{
 use rp_midi::spsc;
 use rp_synth::rustysynth_backend::build_synthetic_test_sf2;
 use rp_synth::{
-    AudioTelemetry, MAX_SF2_BYTES, NullSynth, ProgramTable, RustySynthConfig, RustySynthEngine,
-    SynthEngine, analyze_interleaved_stereo, format_db, load_validated_soundfont,
-    render_stereo_callback, render_stereo_callback_instrumented,
+    AudioTelemetry, MAX_SF2_BYTES, MasterGainControl, MasterGainProcessor, NullSynth, ProgramTable,
+    RustySynthConfig, RustySynthEngine, SynthEngine, analyze_interleaved_stereo, format_db,
+    load_validated_soundfont, render_stereo_callback, render_stereo_callback_instrumented,
 };
 
 const MUSESCORE_SHA256: &str = "ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3";
@@ -40,7 +40,9 @@ fn usage() {
          \x20 rp-audio-baseline --synthetic [--sample-rate 48000]\n\
          \x20 rp-audio-baseline --bench-overhead [--iterations 50000]\n\
          \x20 rp-audio-baseline --bench-spsc [--events 10000] [--block-frames 256]\n\
-         \x20 rp-audio-baseline --live-audio [--seconds 15] [--sf2 <path.sf2>]"
+         \x20 rp-audio-baseline --live-audio [--seconds 15] [--sf2 <path.sf2>]\n\
+         \x20 rp-audio-baseline --inspect-preset0 <path.sf2> [--note 60]\n\
+         \x20 rp-audio-baseline --eval-limiter (<path.sf2> | --synthetic) [--sample-rate 48000]"
     );
 }
 
@@ -573,6 +575,133 @@ fn parse_str_flag(args: &[String], flag: &str) -> Result<Option<String>, String>
     }
 }
 
+fn run_inspect_preset0(sf: &rustysynth::SoundFont, label: &str, note: i32) {
+    println!("## Preset 0:0 Velocity-Layer Inspection — {label} (MIDI note {note})\n");
+    let Some(preset) = sf
+        .get_presets()
+        .iter()
+        .find(|p| p.get_bank_number() == 0 && p.get_patch_number() == 0)
+    else {
+        println!("Preset 0:0 not found in SoundFont.");
+        return;
+    };
+    println!(
+        "Preset: `{}` (bank {}, patch {})\n",
+        preset.get_name(),
+        preset.get_bank_number(),
+        preset.get_patch_number()
+    );
+    println!(
+        "| Preset velRange | Instrument | Inst keyRange | Inst velRange | Raw initAtten (dB) | rustysynth 0.4x atten (dB) | initFilterQ (dB) |"
+    );
+    println!("| --- | --- | --- | --- | ---: | ---: | ---: |");
+    let instruments = sf.get_instruments();
+    for pr in preset.get_regions() {
+        if note < pr.get_key_range_start() || note > pr.get_key_range_end() {
+            continue;
+        }
+        let Some(inst) = instruments.get(pr.get_instrument_id()) else {
+            continue;
+        };
+        for ir in inst.get_regions() {
+            if note < ir.get_key_range_start() || note > ir.get_key_range_end() {
+                continue;
+            }
+            let raw_atten = pr.get_initial_attenuation() + ir.get_initial_attenuation();
+            let eff_atten = 0.4 * raw_atten;
+            let raw_q = pr.get_initial_filter_q() + ir.get_initial_filter_q();
+            println!(
+                "| {}..={} | `{}` | {}..={} | {}..={} | {:.2} | {:.2} | {:.2} |",
+                pr.get_velocity_range_start(),
+                pr.get_velocity_range_end(),
+                inst.get_name(),
+                ir.get_key_range_start(),
+                ir.get_key_range_end(),
+                ir.get_velocity_range_start(),
+                ir.get_velocity_range_end(),
+                raw_atten,
+                eff_atten,
+                raw_q
+            );
+        }
+    }
+    println!(
+        "\nNote: rustysynth 1.3.8 discards SF2 pmod/imod modulators (soundfont_parameters.rs:58,62) \
+         and applies `2*20*log10(v/127) - 0.4*initAtten - 0.5*initFilterQ` (voice.rs:139-146)."
+    );
+}
+
+fn run_eval_limiter(
+    label: &str,
+    sf: Arc<rustysynth::SoundFont>,
+    sample_rate: u32,
+) -> Result<(), String> {
+    let ch0 = Channel::new(0).expect("valid");
+    let dense_chord = [36_u8, 43, 48, 52, 55, 59, 62, 66, 69, 72];
+
+    println!(
+        "## MasterGain Headroom & Clipping Evidence (Limiter Evaluation) — {label} ({sample_rate} Hz)\n"
+    );
+    println!(
+        "| Scenario | MasterGain (dB) | Peak (dBFS) | True Peak (dBTP) | Sample Clips | TP Clips |"
+    );
+    println!("| --- | ---: | ---: | ---: | ---: | ---: |");
+
+    for gain_db in [0.0_f32, 6.0, 12.0, 15.0, 18.0] {
+        // Scenario A: Isolated C4 vel=64
+        let mut eng_c4 =
+            RustySynthEngine::from_soundfont(Arc::clone(&sf), RustySynthConfig::new(sample_rate))
+                .map_err(|e| e.to_string())?;
+        eng_c4.note_on(
+            ch0,
+            Note::new(60).expect("v"),
+            Velocity::new(64).expect("v"),
+        );
+        let mut buf_c4 = render_frames(&mut eng_c4, sample_rate as usize);
+        let ctrl = MasterGainControl::new();
+        ctrl.set_gain_db(gain_db);
+        let mut gp = MasterGainProcessor::new(Arc::clone(&ctrl), sample_rate);
+        gp.process_interleaved_stereo(&mut buf_c4, sample_rate as usize);
+        let a_c4 = analyze_interleaved_stereo(&buf_c4, sample_rate);
+        println!(
+            "| C4 isolated vel=64 | {:+.1} | {} | {} | {} | {} |",
+            gain_db,
+            format_db(a_c4.peak_dbfs),
+            format_db(a_c4.true_peak_dbtp),
+            a_c4.sample_clips,
+            a_c4.true_peak_clips
+        );
+
+        // Scenario B: 10-note dense chord + sustain vel=127
+        let mut eng_ch =
+            RustySynthEngine::from_soundfont(Arc::clone(&sf), RustySynthConfig::new(sample_rate))
+                .map_err(|e| e.to_string())?;
+        eng_ch.control_change(ch0, Pedal::CC_SUSTAIN, ControlValue::new(127).expect("v"));
+        for &n in &dense_chord {
+            eng_ch.note_on(
+                ch0,
+                Note::new(n).expect("v"),
+                Velocity::new(127).expect("v"),
+            );
+        }
+        let mut buf_ch = render_frames(&mut eng_ch, sample_rate as usize * 2);
+        let ctrl_ch = MasterGainControl::new();
+        ctrl_ch.set_gain_db(gain_db);
+        let mut gp_ch = MasterGainProcessor::new(Arc::clone(&ctrl_ch), sample_rate);
+        gp_ch.process_interleaved_stereo(&mut buf_ch, sample_rate as usize * 2);
+        let a_ch = analyze_interleaved_stereo(&buf_ch, sample_rate);
+        println!(
+            "| 10-note dense chord + sustain vel=127 | {:+.1} | {} | {} | {} | {} |",
+            gain_db,
+            format_db(a_ch.peak_dbfs),
+            format_db(a_ch.true_peak_dbtp),
+            a_ch.sample_clips,
+            a_ch.true_peak_clips
+        );
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -619,6 +748,42 @@ fn run() -> Result<(), String> {
             let seconds = parse_u64_flag(&args[2..], "--seconds", 15)?;
             let sf2 = parse_str_flag(&args[2..], "--sf2")?.map(PathBuf::from);
             run_live_audio(seconds, sf2)
+        }
+        Some("--inspect-preset0") => {
+            let path = PathBuf::from(
+                args.get(2)
+                    .ok_or_else(|| "missing <path.sf2> for --inspect-preset0".to_string())?,
+            );
+            let note = parse_u64_flag(&args[3..], "--note", 60)? as i32;
+            let expected = infer_manifest_sha256(&path);
+            let validated = load_validated_soundfont(&path, expected, MAX_SF2_BYTES)
+                .map_err(|e| e.to_string())?;
+            run_inspect_preset0(&validated.sound_font, &validated.inspection.bank_name, note);
+            Ok(())
+        }
+        Some("--eval-limiter") => {
+            let target = args.get(2).ok_or_else(|| {
+                "missing <path.sf2> or --synthetic for --eval-limiter".to_string()
+            })?;
+            let sample_rate =
+                parse_u64_flag(&args[3..], "--sample-rate", u64::from(DEFAULT_SAMPLE_RATE))? as u32;
+            if target == "--synthetic" {
+                let sf_bytes = build_synthetic_test_sf2();
+                let mut cursor = Cursor::new(sf_bytes);
+                let sf =
+                    Arc::new(rustysynth::SoundFont::new(&mut cursor).map_err(|e| e.to_string())?);
+                run_eval_limiter("SyntheticTestSF2", sf, sample_rate)
+            } else {
+                let path = PathBuf::from(target);
+                let expected = infer_manifest_sha256(&path);
+                let validated = load_validated_soundfont(&path, expected, MAX_SF2_BYTES)
+                    .map_err(|e| e.to_string())?;
+                run_eval_limiter(
+                    &validated.inspection.bank_name,
+                    validated.sound_font,
+                    sample_rate,
+                )
+            }
         }
         _ => {
             usage();

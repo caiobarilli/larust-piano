@@ -6,10 +6,11 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use rp_core::{MidiEvent, MidiMessage, Pedal};
+use rp_core::{MidiEvent, MidiMessage, Pedal, SharedVelocityConfig, VelocityConfig};
 use rp_midi::spsc::SpscConsumer;
 
 use crate::engine::SynthEngine;
+use crate::gain::MasterGainProcessor;
 use crate::recovery::{
     ProgramTable, PumpOutcome, pump_with_programs, pump_with_programs_and_observer, recover_all,
 };
@@ -63,7 +64,26 @@ impl NoteSourceMask {
         event: MidiEvent,
         source_bit: u8,
     ) {
-        match event.message.normalize() {
+        self.apply_event_with_velocity(
+            engine,
+            programs,
+            event,
+            source_bit,
+            VelocityConfig::default(),
+        );
+    }
+
+    /// Applies one tagged `MidiEvent` with an explicit [`VelocityConfig`]
+    /// (`Neutral` by default = strict identity; `ADR 0012` Inc. 3).
+    pub fn apply_event_with_velocity<E: SynthEngine + ?Sized>(
+        &mut self,
+        engine: &mut E,
+        programs: &mut ProgramTable,
+        event: MidiEvent,
+        source_bit: u8,
+        velocity_cfg: VelocityConfig,
+    ) {
+        match velocity_cfg.map_message(event.message).normalize() {
             MidiMessage::NoteOn {
                 channel,
                 note,
@@ -248,6 +268,7 @@ fn pump_tagged_ring(
     programs: &mut ProgramTable,
     mask: &mut NoteSourceMask,
     source_bit: u8,
+    velocity_cfg: VelocityConfig,
     telemetry: Option<(&AudioTelemetry, rp_core::TimestampUs)>,
 ) -> bool {
     let mut recovered = false;
@@ -255,7 +276,7 @@ fn pump_tagged_ring(
         if let Some((tel, start_ts)) = telemetry {
             tel.record_midi_event_latency(event.timestamp_us, start_ts);
         }
-        mask.apply_event(engine, programs, event, source_bit);
+        mask.apply_event_with_velocity(engine, programs, event, source_bit, velocity_cfg);
     });
     if consumer.lost() > 0 {
         let _ = recover_all(consumer, engine);
@@ -281,6 +302,35 @@ pub fn render_stereo_callback_dual(
     frames: usize,
     telemetry: Option<&AudioTelemetry>,
 ) {
+    render_stereo_callback_dual_processed(
+        midi_consumer,
+        ui_consumer,
+        engine,
+        programs,
+        mask,
+        out_interleaved,
+        frames,
+        None,
+        None,
+        telemetry,
+    );
+}
+
+/// Dual-SPSC stereo callback with optional per-sample smoothed [`MasterGainProcessor`]
+/// and wait-free [`SharedVelocityConfig`] (`ADR 0012` Inc. 3). Zero heap allocations.
+#[allow(clippy::too_many_arguments)]
+pub fn render_stereo_callback_dual_processed(
+    midi_consumer: &SpscConsumer,
+    ui_consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    mask: &mut NoteSourceMask,
+    out_interleaved: &mut [f32],
+    frames: usize,
+    gain: Option<&mut MasterGainProcessor>,
+    velocity_cfg: Option<&SharedVelocityConfig>,
+    telemetry: Option<&AudioTelemetry>,
+) {
     let start_ts = telemetry.map(AudioTelemetry::now_us);
     let required = frames.saturating_mul(STEREO_CHANNELS);
     if out_interleaved.len() < required {
@@ -301,10 +351,31 @@ pub fn render_stereo_callback_dual(
         return;
     }
 
+    let vel_snapshot =
+        velocity_cfg.map_or_else(VelocityConfig::default, SharedVelocityConfig::load);
     let tel_pair = telemetry.zip(start_ts);
-    let rec_midi = pump_tagged_ring(midi_consumer, engine, programs, mask, BIT_MIDI, tel_pair);
-    let rec_ui = pump_tagged_ring(ui_consumer, engine, programs, mask, BIT_MOUSE, tel_pair);
+    let rec_midi = pump_tagged_ring(
+        midi_consumer,
+        engine,
+        programs,
+        mask,
+        BIT_MIDI,
+        vel_snapshot,
+        tel_pair,
+    );
+    let rec_ui = pump_tagged_ring(
+        ui_consumer,
+        engine,
+        programs,
+        mask,
+        BIT_MOUSE,
+        vel_snapshot,
+        tel_pair,
+    );
     engine.render(&mut out_interleaved[..required], frames);
+    if let Some(gain_proc) = gain {
+        gain_proc.process_interleaved_stereo(&mut out_interleaved[..required], frames);
+    }
 
     if let (Some(tel), Some(st)) = (telemetry, start_ts) {
         let dur_us = tel.now_us().saturating_sub(st);
@@ -337,12 +408,45 @@ pub fn render_device_buffer_dual(
     device_channels: usize,
     telemetry: Option<&AudioTelemetry>,
 ) {
+    render_device_buffer_dual_processed(
+        midi_consumer,
+        ui_consumer,
+        engine,
+        programs,
+        mask,
+        stereo_scratch,
+        device_out,
+        frames,
+        device_channels,
+        None,
+        None,
+        telemetry,
+    );
+}
+
+/// Multichannel sub-blocking dual-SPSC callback with optional [`MasterGainProcessor`]
+/// and [`SharedVelocityConfig`] (`ADR 0012` Inc. 3). Zero heap allocations.
+#[allow(clippy::too_many_arguments)]
+pub fn render_device_buffer_dual_processed(
+    midi_consumer: &SpscConsumer,
+    ui_consumer: &SpscConsumer,
+    engine: &mut dyn SynthEngine,
+    programs: &mut ProgramTable,
+    mask: &mut NoteSourceMask,
+    stereo_scratch: &mut [f32],
+    device_out: &mut [f32],
+    frames: usize,
+    device_channels: usize,
+    mut gain: Option<&mut MasterGainProcessor>,
+    velocity_cfg: Option<&SharedVelocityConfig>,
+    telemetry: Option<&AudioTelemetry>,
+) {
     if device_channels == 0 || frames == 0 {
         device_out.fill(0.0);
         return;
     }
     if device_channels == STEREO_CHANNELS {
-        render_stereo_callback_dual(
+        render_stereo_callback_dual_processed(
             midi_consumer,
             ui_consumer,
             engine,
@@ -350,15 +454,35 @@ pub fn render_device_buffer_dual(
             mask,
             device_out,
             frames,
+            gain,
+            velocity_cfg,
             telemetry,
         );
         return;
     }
 
+    let vel_snapshot =
+        velocity_cfg.map_or_else(VelocityConfig::default, SharedVelocityConfig::load);
     let start_ts = telemetry.map(AudioTelemetry::now_us);
     let tel_pair = telemetry.zip(start_ts);
-    let rec_midi = pump_tagged_ring(midi_consumer, engine, programs, mask, BIT_MIDI, tel_pair);
-    let rec_ui = pump_tagged_ring(ui_consumer, engine, programs, mask, BIT_MOUSE, tel_pair);
+    let rec_midi = pump_tagged_ring(
+        midi_consumer,
+        engine,
+        programs,
+        mask,
+        BIT_MIDI,
+        vel_snapshot,
+        tel_pair,
+    );
+    let rec_ui = pump_tagged_ring(
+        ui_consumer,
+        engine,
+        programs,
+        mask,
+        BIT_MOUSE,
+        vel_snapshot,
+        tel_pair,
+    );
 
     let max_chunk = (stereo_scratch.len() / STEREO_CHANNELS).max(1);
     let mut offset = 0;
@@ -366,6 +490,9 @@ pub fn render_device_buffer_dual(
         let chunk = (frames - offset).min(max_chunk);
         let stereo_len = chunk * STEREO_CHANNELS;
         engine.render(&mut stereo_scratch[..stereo_len], chunk);
+        if let Some(ref mut gain_proc) = gain {
+            gain_proc.process_interleaved_stereo(&mut stereo_scratch[..stereo_len], chunk);
+        }
         let dst_start = offset * device_channels;
         let dst_end = (dst_start + chunk * device_channels).min(device_out.len());
         write_interleaved_channels(
@@ -628,10 +755,12 @@ mod cpal_backend {
 
     use super::{
         AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, DEFAULT_BUFFER_FRAMES,
-        EngineSwapSlots, NoteSourceMask, STEREO_CHANNELS, render_device_buffer_dual,
-        render_stereo_callback, render_stereo_callback_instrumented, write_interleaved_channels,
+        EngineSwapSlots, MasterGainProcessor, NoteSourceMask, STEREO_CHANNELS,
+        SharedVelocityConfig, render_device_buffer_dual_processed, render_stereo_callback,
+        render_stereo_callback_instrumented, write_interleaved_channels,
     };
     use crate::engine::SynthEngine;
+    use crate::gain::MasterGainControl;
     use crate::recovery::ProgramTable;
     use crate::telemetry::AudioTelemetry;
 
@@ -680,6 +809,30 @@ mod cpal_backend {
             ui_consumer: SpscConsumer,
             initial_engine: Box<dyn SynthEngine>,
             config: AudioOutputConfig,
+            telemetry: Option<Arc<AudioTelemetry>>,
+        ) -> Result<Self, (AudioOutputError, SpscConsumer, SpscConsumer)> {
+            Self::open_default_dual_with_controls(
+                midi_consumer,
+                ui_consumer,
+                initial_engine,
+                config,
+                None,
+                None,
+                telemetry,
+            )
+        }
+
+        /// Opens the default OS audio output with dual SPSC rings, per-sample
+        /// smoothed [`MasterGainControl`], synchronized [`SharedVelocityConfig`],
+        /// and wait-free [`AudioTelemetry`] (`ADR 0012` Inc. 3).
+        #[allow(clippy::too_many_arguments)]
+        pub fn open_default_dual_with_controls(
+            midi_consumer: SpscConsumer,
+            ui_consumer: SpscConsumer,
+            initial_engine: Box<dyn SynthEngine>,
+            config: AudioOutputConfig,
+            gain_control: Option<Arc<MasterGainControl>>,
+            velocity_config: Option<Arc<SharedVelocityConfig>>,
             telemetry: Option<Arc<AudioTelemetry>>,
         ) -> Result<Self, (AudioOutputError, SpscConsumer, SpscConsumer)> {
             let host = cpal::default_host();
@@ -774,6 +927,8 @@ mod cpal_backend {
             let mut engine = initial_engine;
             let mut programs = ProgramTable::new();
             let mut mask = NoteSourceMask::new();
+            let mut gain_proc =
+                gain_control.map(|ctrl| MasterGainProcessor::new(ctrl, negotiated_sr));
             let mut stereo_scratch = vec![0.0_f32; DEFAULT_BUFFER_FRAMES * STEREO_CHANNELS];
             let device_channels = usize::from(channels);
 
@@ -813,7 +968,7 @@ mod cpal_backend {
                         return;
                     };
                     let frames = data.len() / device_channels;
-                    render_device_buffer_dual(
+                    render_device_buffer_dual_processed(
                         mc,
                         uc,
                         engine.as_mut(),
@@ -823,6 +978,8 @@ mod cpal_backend {
                         data,
                         frames,
                         device_channels,
+                        gain_proc.as_mut(),
+                        velocity_config.as_deref(),
                         telemetry_rt.as_deref(),
                     );
                 },
@@ -1280,5 +1437,70 @@ mod tests {
             "all 200 frames must be rendered via sub-blocking without truncation"
         );
         assert_eq!(engine.counters().3, 200);
+    }
+
+    #[cfg(feature = "rustysynth")]
+    #[test]
+    fn dual_processed_callback_applies_velocity_config_and_smoothed_master_gain() {
+        use std::io::Cursor;
+        use std::sync::Arc;
+
+        use rp_core::{SharedVelocityConfig, VelocityConfig, VelocityCurve};
+
+        use crate::gain::{MasterGainControl, MasterGainProcessor};
+        use crate::rustysynth_backend::{
+            RustySynthConfig, RustySynthEngine, build_synthetic_test_sf2,
+        };
+
+        let sf_bytes = build_synthetic_test_sf2();
+        let sf = Arc::new(
+            rustysynth::SoundFont::new(&mut Cursor::new(sf_bytes)).expect("synthetic sf2 loads"),
+        );
+        let mut engine = RustySynthEngine::from_soundfont(sf, RustySynthConfig::new(48_000))
+            .expect("synthesizer builds");
+        let (midi_prod, midi_cons) = spsc::new(32).expect("valid");
+        let (_ui_prod, ui_cons) = spsc::new(32).expect("valid");
+        let mut programs = ProgramTable::new();
+        let mut mask = NoteSourceMask::new();
+
+        let gain_ctrl = MasterGainControl::new();
+        gain_ctrl.set_gain_db(6.0);
+        let mut gain_proc = MasterGainProcessor::new(Arc::clone(&gain_ctrl), 48_000);
+        // Opt-in floor lifts soft vel=4 (normally silenced by rustysynth NON_AUDIBLE) to audible vel=32.
+        let vel_cfg = SharedVelocityConfig::new(VelocityConfig::new(VelocityCurve::Neutral, 32));
+
+        let ch0 = Channel::new(0).unwrap();
+        let c4 = Note::new(60).unwrap();
+        midi_prod
+            .push(MidiEvent::new(
+                TimestampUs::from_micros(10),
+                MidiMessage::NoteOn {
+                    channel: ch0,
+                    note: c4,
+                    velocity: Velocity::new(4).unwrap(),
+                },
+            ))
+            .expect("room");
+
+        let mut out = vec![0.0_f32; 512 * 2];
+        super::render_stereo_callback_dual_processed(
+            &midi_cons,
+            &ui_cons,
+            &mut engine,
+            &mut programs,
+            &mut mask,
+            &mut out,
+            512,
+            Some(&mut gain_proc),
+            Some(&vel_cfg),
+            None,
+        );
+
+        let peak = gain_ctrl.take_peak_linear();
+        assert!(
+            peak > 0.001,
+            "opt-in velocity floor + MasterGain must produce audible signal, got peak={peak}"
+        );
+        assert!(out.iter().all(|s| s.is_finite() && !s.is_subnormal()));
     }
 }

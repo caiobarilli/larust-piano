@@ -29,7 +29,8 @@ Estado: `feito`, `em curso` ou `pendente`.
 | 21 | GRILL 005 — Robustez do motor de áudio e Freeplay (`ADR 0012`) | feito | Dossiê `dsp-for-vibecoders` + 2 rodadas Hydrogen (`Fourier` e `Pascal`); `ADR 0012` aprovado em 4 incrementos sequenciais (cada um sob autorização individual). |
 | 22 | Governança documental e i18n diferida (`ADR 0013`) | feito | ADRs operacionais em `fr` dentro de `.ai/adr/`; `README.md` e `.ai/fila.md` atualizados; tradução pública diferida para consolidação final sem desativar checks. |
 | 23 | `ADR 0012` — Incremento 1: Instrumentação e baseline | feito | PR #38 (`58d9523`). Headless `FluidR3_GM` + Windows `MuseScore_General` (silence 10 s `0,082x`, `0` NaN/Inf/sub, anomalia `vel=96` diagnosticada). Pendentes registradas em `.ai/benchmarks/adr-0012-inc1-baseline.md`. |
-| 24 | `ADR 0012` — Incremento 2: Freeplay, mouse, MIDI direto e correções | em curso | Freeplay sem MIDI + Refresh + sidecar SF2, `MidirDirectInput` -> SPSC direto (0 polling), dual SPSC (`BIT_MIDI\|BIT_MOUSE`), `hit_test` Y->velocity, `PianoState` acessível, repaint por eventos, sub-blocking, `SPSC=2048`, fallback sem perda. Aguarda revisão. |
+| 24 | `ADR 0012` — Incremento 2: Freeplay, mouse, MIDI direto e correções | feito | PR #39 (`492528f`). Freeplay sem MIDI + Refresh + sidecar SF2, `MidirDirectInput` -> SPSC direto, dual SPSC (`BIT_MIDI\|BIT_MOUSE`), `hit_test`, `PianoState` acessível, repaint por eventos, sub-blocking, `SPSC=2048`. |
+| 25 | `ADR 0012` — Incremento 3: Gain staging, `MasterGain` e `VelocityCurve` | feito | `MasterGain` suavizado (`tau=15 ms`) + metering peak/clip atômico, `VelocityCurve` (`Neutral` identidade / `MiniKeys` monotônica não decrescente) + floor opt-in sincronizado áudio/`PianoState`, anti-Goodhart + `dhat` 0 alloc, `--inspect-preset0`/`--eval-limiter`. Decisões: limiter desativado; SF2 padrão mantido (`FluidR3_GM` avaliado no Inc. 4). |
 
 ## Melhorias em aberto
 

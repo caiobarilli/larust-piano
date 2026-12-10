@@ -20,16 +20,16 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Stroke};
 use rp_core::{
-    Channel, Clock, ControlValue, MidiEvent, MidiMessage, MonotonicClock, Note, Pedal, PianoState,
-    Velocity,
+    Channel, Clock, ControlValue, MAX_VELOCITY_FLOOR, MidiEvent, MidiMessage, MonotonicClock, Note,
+    Pedal, PianoState, SharedVelocityConfig, Velocity, VelocityConfig, VelocityCurve,
 };
 use rp_midi::spsc::{self, SpscConsumer, SpscProducer};
 use rp_midi::{MidiPortInfo, MidirDirectInput};
 use rp_render::{KeyboardLayout, is_black, note_name_english};
 use rp_synth::{
     AsyncSoundFontLoad, AudioOutput, AudioOutputConfig, AudioTelemetry, CpalAudioOutput,
-    MAX_SF2_BYTES, NullAudioOutput, NullSynth, RustySynthConfig, RustySynthEngine,
-    resolve_sidecar_soundfont,
+    MAX_GAIN_DB, MAX_SF2_BYTES, MIN_GAIN_DB, MasterGainControl, NullAudioOutput, NullSynth,
+    RustySynthConfig, RustySynthEngine, format_db, linear_to_db, resolve_sidecar_soundfont,
 };
 
 const SPSC_CAPACITY: usize = spsc::DEFAULT_CAPACITY;
@@ -161,6 +161,11 @@ struct FreePlayApp {
     rx_ui: mpsc::Receiver<(u64, MidiEvent)>,
     wake_ui: Arc<dyn Fn() + Send + Sync>,
     audio_output: Box<dyn AudioOutput>,
+    gain_control: Arc<MasterGainControl>,
+    gain_db: f32,
+    last_peak_linear: f32,
+    velocity_cfg: VelocityConfig,
+    shared_velocity_cfg: Arc<SharedVelocityConfig>,
     telemetry: Option<Arc<AudioTelemetry>>,
     sf2_loader: Option<AsyncSoundFontLoad>,
     sf2_status: Sf2Status,
@@ -207,6 +212,8 @@ fn open_audio_output_dual(
     no_audio: bool,
     midi_consumer: SpscConsumer,
     ui_consumer: SpscConsumer,
+    gain_control: Arc<MasterGainControl>,
+    velocity_config: Arc<SharedVelocityConfig>,
     telemetry: Option<Arc<AudioTelemetry>>,
 ) -> Box<dyn AudioOutput> {
     if no_audio {
@@ -216,11 +223,13 @@ fn open_audio_output_dual(
             Box::new(NullSynth::new(48_000)),
         ));
     }
-    match CpalAudioOutput::open_default_dual(
+    match CpalAudioOutput::open_default_dual_with_controls(
         midi_consumer,
         ui_consumer,
         Box::new(NullSynth::new(48_000)),
         AudioOutputConfig::default(),
+        Some(gain_control),
+        Some(velocity_config),
         telemetry,
     ) {
         Ok(cpal_out) => {
@@ -300,13 +309,21 @@ fn main() -> eframe::Result {
     };
 
     let clock = MonotonicClock::new();
+    let gain_control = MasterGainControl::new();
+    let shared_velocity_cfg = Arc::new(SharedVelocityConfig::default());
     let telemetry = opts
         .diag_baseline
         .then(|| AudioTelemetry::new(clock.clone(), 48_000, 2));
     let (midi_producer, midi_consumer) = spsc::new(SPSC_CAPACITY).expect("valid SPSC capacity");
     let (ui_producer, ui_consumer) = spsc::new(SPSC_CAPACITY).expect("valid SPSC capacity");
-    let audio_output =
-        open_audio_output_dual(opts.no_audio, midi_consumer, ui_consumer, telemetry.clone());
+    let audio_output = open_audio_output_dual(
+        opts.no_audio,
+        midi_consumer,
+        ui_consumer,
+        Arc::clone(&gain_control),
+        Arc::clone(&shared_velocity_cfg),
+        telemetry.clone(),
+    );
     let (tx_ui, rx_ui) = mpsc::sync_channel(UI_EVENT_CHANNEL_CAPACITY);
 
     let resolved_sf2 = resolve_initial_soundfont(opts.soundfont);
@@ -353,6 +370,11 @@ fn main() -> eframe::Result {
                 rx_ui,
                 wake_ui,
                 audio_output,
+                gain_control,
+                gain_db: 0.0,
+                last_peak_linear: 0.0,
+                velocity_cfg: VelocityConfig::default(),
+                shared_velocity_cfg,
                 telemetry,
                 sf2_loader,
                 sf2_status,
@@ -370,10 +392,11 @@ fn main() -> eframe::Result {
 
 impl FreePlayApp {
     fn emit_ui_audio_message(&mut self, message: MidiMessage) {
-        let event = MidiEvent::new(self.clock.now_us(), message);
-        let _ = self.ui_producer.push(event);
-        self.piano.apply_event(event);
-        if let MidiMessage::NoteOn { note, velocity, .. } = event.message.normalize() {
+        let raw_event = MidiEvent::new(self.clock.now_us(), message);
+        let _ = self.ui_producer.push(raw_event);
+        let mapped = self.velocity_cfg.map_event(raw_event);
+        self.piano.apply_event(mapped);
+        if let MidiMessage::NoteOn { note, velocity, .. } = mapped.message.normalize() {
             self.last_note = Some((note_name_english(note.as_u8()), velocity.as_u8()));
         }
     }
@@ -555,14 +578,25 @@ impl eframe::App for FreePlayApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_sf2_loader();
 
-        while let Ok((epoch, mut event)) = self.rx_ui.try_recv() {
+        while let Ok((epoch, raw_event)) = self.rx_ui.try_recv() {
             if epoch != self.recovery_epoch {
                 continue;
             }
+            let mut event = self.velocity_cfg.map_event(raw_event);
             event.message = event.message.normalize();
             self.piano.apply_event(event);
             if let MidiMessage::NoteOn { note, velocity, .. } = event.message {
                 self.last_note = Some((note_name_english(note.as_u8()), velocity.as_u8()));
+            }
+        }
+
+        let polled_peak = self.gain_control.take_peak_linear();
+        if polled_peak > 0.0 {
+            self.last_peak_linear = polled_peak;
+        } else {
+            self.last_peak_linear *= 0.85;
+            if self.last_peak_linear < 1e-4 {
+                self.last_peak_linear = 0.0;
             }
         }
 
@@ -609,6 +643,62 @@ impl eframe::App for FreePlayApp {
                 if let Some(ref note) = self.midi_status_note {
                     ui.separator();
                     ui.label(note);
+                }
+            });
+
+            ui.horizontal(|ui| {
+                ui.label("Master Gain:");
+                let slider = egui::Slider::new(&mut self.gain_db, MIN_GAIN_DB..=MAX_GAIN_DB)
+                    .fixed_decimals(1)
+                    .suffix(" dB");
+                if ui.add(slider).changed() {
+                    self.gain_control.set_gain_db(self.gain_db);
+                }
+                if ui.button("0 dB").clicked() {
+                    self.gain_db = 0.0;
+                    self.gain_control.set_gain_db(0.0);
+                }
+
+                ui.separator();
+                let peak_db = linear_to_db(f64::from(self.last_peak_linear));
+                let clips = self.gain_control.clip_samples();
+                ui.label(format!("Peak: {} dBFS", format_db(peak_db)));
+                if clips > 0 {
+                    ui.colored_label(Color32::from_rgb(220, 45, 45), format!("CLIP: {clips}"));
+                    if ui.button("Reset clip").clicked() {
+                        self.gain_control.reset_clip_counter();
+                    }
+                } else {
+                    ui.label("Clip: 0");
+                }
+
+                ui.separator();
+                ui.label("Velocity:");
+                let mut curve = self.velocity_cfg.curve;
+                egui::ComboBox::from_id_salt("velocity_curve_selector")
+                    .selected_text(curve.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut curve,
+                            VelocityCurve::Neutral,
+                            VelocityCurve::Neutral.label(),
+                        );
+                        ui.selectable_value(
+                            &mut curve,
+                            VelocityCurve::MiniKeys,
+                            VelocityCurve::MiniKeys.label(),
+                        );
+                    });
+                let mut min_vel = self.velocity_cfg.min_velocity;
+                ui.label("Min Vel:");
+                ui.add(
+                    egui::DragValue::new(&mut min_vel)
+                        .range(0..=MAX_VELOCITY_FLOOR)
+                        .speed(0.2),
+                );
+                if curve != self.velocity_cfg.curve || min_vel != self.velocity_cfg.min_velocity {
+                    self.velocity_cfg = VelocityConfig::new(curve, min_vel);
+                    self.shared_velocity_cfg.store(self.velocity_cfg);
                 }
             });
         });

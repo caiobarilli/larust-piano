@@ -79,7 +79,9 @@
 | Acorde 10 notas + sustain `vel=127` | `-7,97` | `0 / 0 / 0 / 0` | `-1,90 dB` |
 
 **Analyse (`MuseScore_General.sf2` × `rustysynth 1.3.8`) :**
-- `rustysynth 1.3.8` écarte intégralement les modulateurs SF2 `pmod`/`imod` (`soundfont_parameters.rs:58,62`) et applique une courbe fixe `(vel/127)^2` + `0.4 * initial_attenuation` (`voice.rs:139-146`). La couche intermédiaire de `MuseScore_General.sf2` (`vel=96` sur C4, `vel=100` sur accord) produit un creux d'environ `-20 dB` sous `rustysynth`, alors que `FluidR3_GM.sf2` demeure 100 % monotonique.
+- *Fait prouvé dans le code :* `rustysynth 1.3.8` écarte intégralement les modulateurs SF2 `pmod`/`imod` (`soundfont_parameters.rs:58,62`) et applique une courbe fixe `(vel/127)^2` + `0.4 * initial_attenuation` (`voice.rs:139-146`).
+- *Fait mesuré :* `MuseScore_General.sf2` présente un creux non monotonique d'environ `-20 dB` en `vel=96` (C4) et `vel=100` (accord 10 notes), alors que `FluidR3_GM.sf2` demeure monotonique.
+- *Hypothèse (lien causal spécifique encore non prouvé) :* ce creux pourrait résulter de l'absence de `pmod`/`imod`, de différences d'`initialAttenuation`/niveau d'échantillon entre couches de vélocité du Preset `0:0`, ou de leur combinaison — à vérifier par `rp-audio-baseline --inspect-preset0`.
 - **Observations pratiques Windows (Maintainer, sortie `LG IPS FULLHD`, 48 kHz stéréo) :** Freeplay produit du son mais volume très faible et latence perceptible ; le potentiomètre **K7** de l'AKAI MPK Mini agit sur le volume perçu (**hypothèse** : envoi probable de MIDI `CC 7` traité par `rustysynth` `synthesizer.rs:151`, à confirmer par capture du message MIDI effectivement reçu) ; l'irrégularité physique entre touches de l'AKAI MPK Mini relève du contrôleur matériel et n'est pas attribuée à un défaut du moteur.
 
 ### 2.5 Silence prolongé 10 s et dénormaux (Reverb ON, 256 frames @ 48 kHz, budget 5 333,3 us)
