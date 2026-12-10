@@ -12,15 +12,16 @@ use std::time::Instant;
 
 use rp_core::{
     Channel, Clock, ControlValue, MidiEvent, MidiMessage, MonotonicClock, Note, Pedal, PitchBend,
-    Program, TimestampUs, Velocity,
+    Program, SharedVelocityConfig, TimestampUs, Velocity, VelocityConfig, VelocityCurve,
 };
 use rp_midi::spsc;
 use rp_synth::output::EngineSwapSlots;
 use rp_synth::rustysynth_backend::build_synthetic_test_sf2;
 use rp_synth::{
-    AudioTelemetry, NoteSourceMask, ProgramTable, ReleaseMode, RustySynthConfig, RustySynthEngine,
-    SynthEngine, pump_with_programs, recover_all, render_device_buffer_dual,
-    render_stereo_callback_dual, render_stereo_callback_instrumented,
+    AudioTelemetry, MasterGainControl, MasterGainProcessor, NoteSourceMask, ProgramTable,
+    ReleaseMode, RustySynthConfig, RustySynthEngine, SynthEngine, pump_with_programs, recover_all,
+    render_device_buffer_dual_processed, render_stereo_callback_dual_processed,
+    render_stereo_callback_instrumented,
 };
 
 #[global_allocator]
@@ -46,6 +47,9 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
     let mut quad_out = vec![0.0_f32; 200 * 4];
     let clock = MonotonicClock::new();
     let telemetry = AudioTelemetry::new(clock.clone(), 48_000, 2);
+    let gain_control = MasterGainControl::new();
+    let mut gain_proc = MasterGainProcessor::new(Arc::clone(&gain_control), 48_000);
+    let velocity_cfg = SharedVelocityConfig::new(VelocityConfig::new(VelocityCurve::MiniKeys, 12));
     let swap_slots = EngineSwapSlots::new();
     let mut boxed_engine: Box<dyn SynthEngine> = Box::new(
         RustySynthEngine::from_soundfont(
@@ -154,7 +158,8 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
         );
     }
 
-    // Exercise ADR 0012 Inc. 2 dual-SPSC + NoteSourceMask + multichannel sub-blocking.
+    // Exercise ADR 0012 Inc. 2 & 3 dual-SPSC + NoteSourceMask + MasterGain + VelocityCurve + sub-blocking.
+    gain_control.set_gain_db(6.0);
     let _ = producer.push(MidiEvent::new(
         clock.now_us(),
         MidiMessage::NoteOn {
@@ -171,7 +176,7 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
             velocity: vel,
         },
     ));
-    render_stereo_callback_dual(
+    render_stereo_callback_dual_processed(
         &consumer,
         &ui_consumer,
         boxed_engine.as_mut(),
@@ -179,6 +184,8 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
         &mut mask,
         &mut out[..256 * 2],
         256,
+        Some(&mut gain_proc),
+        Some(&velocity_cfg),
         Some(&telemetry),
     );
     let _ = ui_producer.push(MidiEvent::new(
@@ -189,7 +196,7 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
             velocity: Velocity::new(0).expect("v"),
         },
     ));
-    render_device_buffer_dual(
+    render_device_buffer_dual_processed(
         &consumer,
         &ui_consumer,
         boxed_engine.as_mut(),
@@ -199,6 +206,8 @@ fn rt_hot_path_zero_allocations_and_recovery_worst_case_latency() {
         &mut quad_out,
         200,
         4,
+        Some(&mut gain_proc),
+        Some(&velocity_cfg),
         Some(&telemetry),
     );
 

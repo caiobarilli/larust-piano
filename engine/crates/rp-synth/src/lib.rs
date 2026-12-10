@@ -6,6 +6,7 @@
 
 pub mod analysis;
 pub mod engine;
+pub mod gain;
 pub mod null;
 pub mod output;
 pub mod recovery;
@@ -16,13 +17,18 @@ pub mod telemetry;
 
 pub use analysis::{AudioAnalysis, analyze_interleaved_stereo, format_db, linear_to_db};
 pub use engine::{ReleaseMode, SynthEngine};
+pub use gain::{
+    DEFAULT_SMOOTHING_TAU_SECS, MAX_GAIN_DB, MAX_GAIN_LINEAR, MIN_GAIN_DB, MasterGainControl,
+    MasterGainProcessor, compute_smoothing_alpha,
+};
 pub use null::NullSynth;
 #[cfg(feature = "audio-output")]
 pub use output::CpalAudioOutput;
 pub use output::{
     AudioDeviceInfo, AudioOutput, AudioOutputConfig, AudioOutputError, BIT_MIDI, BIT_MOUSE,
-    NoteSourceMask, NullAudioOutput, render_device_buffer_dual, render_stereo_callback,
-    render_stereo_callback_dual, render_stereo_callback_instrumented,
+    NoteSourceMask, NullAudioOutput, render_device_buffer_dual,
+    render_device_buffer_dual_processed, render_stereo_callback, render_stereo_callback_dual,
+    render_stereo_callback_dual_processed, render_stereo_callback_instrumented,
 };
 pub use recovery::{
     ProgramTable, PumpOutcome, RecoveryStats, pump, pump_with_programs,
