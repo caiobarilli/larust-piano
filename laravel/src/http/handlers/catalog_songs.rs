@@ -14,7 +14,7 @@ pub struct SongFilters {
     pub composer: Option<String>,
     #[validate(min_value(1), max_value(5))]
     pub difficulty: Option<i16>,
-    #[validate(one_of("CC0-1.0", "PDM-1.0"))]
+    #[validate(one_of(["CC0-1.0", "PDM-1.0"]))]
     pub license: Option<String>,
     #[default = 20]
     #[validate(min_value(1), max_value(100))]

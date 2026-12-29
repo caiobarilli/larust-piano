@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, Driver, col};
+use laravel::db::{Driver, Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("midi_assets", |table| {
             table.id();
