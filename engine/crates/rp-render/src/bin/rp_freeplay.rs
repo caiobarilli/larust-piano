@@ -192,11 +192,15 @@ impl Drop for FreePlayApp {
 
 /// Headless smoke test: builds a wgpu Instance and lists available adapters.
 fn check_gpu() -> Result<(), String> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let adapters: Vec<_> = instance
-        .enumerate_adapters(wgpu::Backends::all())
-        .into_iter()
-        .collect();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let mut fut = std::pin::pin!(instance.enumerate_adapters(wgpu::Backends::all()));
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let adapters = loop {
+        match fut.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(adapters) => break adapters,
+            std::task::Poll::Pending => std::thread::yield_now(),
+        }
+    };
     println!("wgpu adapters available: {}", adapters.len());
     for (i, a) in adapters.iter().enumerate() {
         let info = a.get_info();
@@ -575,7 +579,7 @@ fn velocity_key_color(velocity: u8, held: bool, is_black_key: bool) -> Color32 {
 }
 
 impl eframe::App for FreePlayApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_sf2_loader();
 
         while let Ok((epoch, raw_event)) = self.rx_ui.try_recv() {
@@ -600,7 +604,7 @@ impl eframe::App for FreePlayApp {
             }
         }
 
-        egui::TopBottomPanel::top("freeplay_toolbar").show(ctx, |ui| {
+        egui::Panel::top("freeplay_toolbar").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label("MIDI:");
                 let mut next_idx = self.selected_port_idx;
@@ -703,7 +707,7 @@ impl eframe::App for FreePlayApp {
             });
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
             let kb_w = f64::from(rect.width());
             let kb_h = f64::from(rect.height()) * 0.90;
@@ -711,7 +715,7 @@ impl eframe::App for FreePlayApp {
             let kb_origin_y = f64::from(rect.min.y) + 8.0;
 
             // Mouse interaction: click, glissando, vertical Y -> velocity, guaranteed NoteOff.
-            let (focused, primary_down, pointer_pos) = ctx.input(|i| {
+            let (focused, primary_down, pointer_pos) = ui.ctx().input(|i| {
                 (
                     i.focused,
                     i.pointer.primary_down(),
@@ -856,7 +860,7 @@ impl eframe::App for FreePlayApp {
         // Event-driven repaint (ADR 0012 Inc. 2): only poll periodically while an
         // async SoundFont load is in flight; otherwise stay idle until MIDI or UI events.
         if self.sf2_loader.is_some() {
-            ctx.request_repaint_after(Duration::from_millis(100));
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
     }
 }

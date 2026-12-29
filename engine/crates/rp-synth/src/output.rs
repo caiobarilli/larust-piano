@@ -956,7 +956,7 @@ mod cpal_backend {
             };
 
             let stream = match device.build_output_stream(
-                &stream_config,
+                stream_config,
                 move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
                     if swap_rt.try_swap_on_rt(&mut engine) {
                         let _ = reaper_notify.try_send(());
@@ -985,7 +985,7 @@ mod cpal_backend {
                 },
                 move |err| {
                     if let Some(ref tel) = telemetry_err {
-                        if matches!(err, cpal::StreamError::BufferUnderrun) {
+                        if err.kind() == cpal::ErrorKind::Xrun {
                             tel.record_backend_underrun();
                         }
                         tel.record_stream_error();
@@ -1128,7 +1128,7 @@ mod cpal_backend {
 
             let stream = device
                 .build_output_stream(
-                    &stream_config,
+                    stream_config,
                     move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
                         if swap_rt.try_swap_on_rt(&mut engine) {
                             let _ = reaper_notify.try_send(());
@@ -1195,7 +1195,7 @@ mod cpal_backend {
                     },
                     move |err| {
                         if let Some(ref tel) = telemetry_err {
-                            if matches!(err, cpal::StreamError::BufferUnderrun) {
+                            if err.kind() == cpal::ErrorKind::Xrun {
                                 tel.record_backend_underrun();
                             }
                             tel.record_stream_error();
